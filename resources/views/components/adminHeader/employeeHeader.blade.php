@@ -162,9 +162,10 @@
                             href="{{ route('admin.employeeImport', array_filter(['tab_session' => request()->query('tab_session')])) }}"
                             class="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/30 bg-emerald-300/15 px-3 py-1.5 text-emerald-50 transition hover:border-emerald-300/60 hover:bg-emerald-300/25"
                             title="Upload an employee Excel file"
+                            data-employee-insert
                         >
                             <i class="fa-solid fa-plus text-[10px]"></i>
-                            Insert
+                            <span data-insert-label aria-live="polite">Insert</span>
                         </a>
                         <button
                             type="button"

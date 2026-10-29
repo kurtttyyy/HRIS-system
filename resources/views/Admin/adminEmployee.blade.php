@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  @include('components.employeePageTransition')
   <title>PeopleHub – HR Dashboard</title>
 
   <!-- Tailwind CSS -->
@@ -2549,6 +2550,13 @@
       $tableSummaryEmploymentDate = $employeeTableRecords->first()['employment_date'] ?? 'February 27, 2026';
     @endphp
     @include('components.adminHeader.employeeHeader', ['departmentOptions' => $departmentOptions])
+
+    @if (session('success'))
+      <div role="status" class="my-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-semibold text-emerald-700">
+        <i class="fa-solid fa-circle-check mr-2" aria-hidden="true"></i>{{ session('success') }}
+      </div>
+    @endif
+    @include('components.employeeImportWarnings')
 
     <div
       x-cloak

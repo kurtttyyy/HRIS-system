@@ -9,7 +9,7 @@
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-800">
 @include('components.adminSideBar')
-<main class="ml-16 p-5 transition-all duration-300 md:p-8">
+<main data-admin-sidebar-layout class="min-w-0 p-5 pt-20 md:p-8 md:pt-20 min-[1025px]:pt-8">
     <header class="rounded-3xl bg-slate-900 p-7 text-white md:p-9">
         <div class="text-xs font-bold uppercase tracking-widest text-emerald-300"><i class="fa-solid fa-box-archive mr-2"></i> Employee Records</div>
         <h1 class="mt-3 text-3xl font-black">Resigned Employee Archive</h1>

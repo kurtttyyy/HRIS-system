@@ -385,15 +385,20 @@
 
                         <div>
                             <label for="document_name" class="mb-1 block text-sm font-medium text-gray-700">Document Name</label>
-                            <input
+                            <select
                                 id="document_name"
-                                type="text"
                                 name="document_name"
-                                placeholder="{{ !empty($missingDocuments) ? 'e.g. '.$missingDocuments[0] : 'e.g. NBI Clearance' }}"
-                                value="{{ old('document_name') }}"
                                 required
+                                @disabled(empty($missingDocuments))
+                                aria-describedby="document-name-help"
                                 class="w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                             >
+                                <option value="" disabled @selected(!in_array(old('document_name'), $missingDocuments ?? [], true))>{{ empty($missingDocuments) ? 'No missing required documents' : 'Select a missing required document' }}</option>
+                                @foreach(($missingDocuments ?? []) as $missingDoc)
+                                    <option value="{{ $missingDoc }}" @selected(old('document_name') === $missingDoc)>{{ $missingDoc }}</option>
+                                @endforeach
+                            </select>
+                            <p id="document-name-help" class="mt-2 text-xs text-slate-500">{{ empty($missingDocuments) ? 'All required documents have been submitted.' : 'Only requirements you still need to submit are listed.' }}</p>
                         </div>
 
                         <div>
@@ -426,6 +431,7 @@
 
                         <button
                             type="submit"
+                            @disabled(empty($missingDocuments))
                             class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 sm:w-auto"
                         >
                             <i class="fa-solid fa-floppy-disk"></i>

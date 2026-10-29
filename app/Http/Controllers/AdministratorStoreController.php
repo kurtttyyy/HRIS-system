@@ -726,7 +726,9 @@ class AdministratorStoreController extends Controller
             $message .= " {$skipped} row(s) were skipped.";
         }
 
-        return back()
+        return redirect()->route('admin.adminEmployee', array_filter([
+            'tab_session' => $request->query('tab_session') ?? $request->input('tab_session'),
+        ]))
             ->with('success', $message)
             ->with('import_warnings', $warnings)
             ->with('import_skipped_count', $skipped);
