@@ -17,6 +17,7 @@ class ApplicantDocument extends Model
         'size',
         'mime_type',
         'type',
+        'parent_folder_id',
         'reviewed_at',
         'reviewed_by',
     ];

@@ -356,7 +356,7 @@
                   class="interview-card interview-card-motion group relative overflow-hidden rounded-[1.75rem] border border-indigo-100 bg-white/95 p-5 shadow-[0_12px_30px_rgba(79,70,229,0.08)]"
                   data-scheduled-date="{{ $inter->date->format('Y-m-d') }}"
                   data-scheduled-time="{{ \Carbon\Carbon::parse($inter->time)->format('H:i:s') }}"
-                  data-duration-minutes="{{ (int) filter_var($inter->duration, FILTER_SANITIZE_NUMBER_INT) }}"
+                  data-ended-at="{{ optional($inter->ended_at)->toIso8601String() }}"
                 >
                   <div class="absolute inset-y-5 left-0 w-1 rounded-r-full bg-[linear-gradient(180deg,#6366f1,#0ea5e9)]"></div>
 
@@ -390,7 +390,7 @@
                         <div class="mt-4 flex flex-wrap gap-2">
                           <span class="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
                             <i class="fa-regular fa-hourglass-half text-slate-400"></i>
-                            {{ $inter->duration }}
+                            Until ended
                           </span>
                           <span class="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
                             <i class="fa-solid fa-user-group text-slate-400"></i>
@@ -474,7 +474,7 @@
                   class="completed-card interview-card-motion relative overflow-hidden rounded-[1.75rem] border border-emerald-100 bg-white/95 p-5 opacity-85 shadow-[0_12px_30px_rgba(16,185,129,0.08)]"
                   data-scheduled-date="{{ $inter->date->format('Y-m-d') }}"
                   data-scheduled-time="{{ \Carbon\Carbon::parse($inter->time)->format('H:i:s') }}"
-                  data-duration-minutes="{{ (int) filter_var($inter->duration, FILTER_SANITIZE_NUMBER_INT) }}"
+                  data-ended-at="{{ optional($inter->ended_at)->toIso8601String() }}"
                 >
                   <div class="flex items-center justify-between gap-3">
                     <div class="flex min-w-0 items-center gap-2">
@@ -496,7 +496,7 @@
                   </div>
 
                   <div class="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-600">
-                    <span class="inline-flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2"><i class="fa-regular fa-hourglass-half shrink-0 text-slate-400"></i><span class="truncate">{{ $inter->duration }}</span></span>
+                    <span class="inline-flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2"><i class="fa-regular fa-hourglass-half shrink-0 text-slate-400"></i><span class="truncate">Until ended</span></span>
                     <span class="inline-flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2"><i class="fa-solid fa-user-group shrink-0 text-slate-400"></i><span class="truncate">{{ $inter->interviewers }}</span></span>
                   </div>
 
@@ -540,7 +540,7 @@
                     <th class="px-4 py-3">Type</th>
                     <th class="px-4 py-3">Date</th>
                     <th class="px-4 py-3">Time</th>
-                    <th class="px-4 py-3">Duration</th>
+                    <th class="px-4 py-3">Timing</th>
                     <th class="px-4 py-3">Interviewers</th>
                   </tr>
                 </thead>
@@ -559,7 +559,7 @@
                       </td>
                       <td class="whitespace-nowrap px-4 py-3 text-slate-600">{{ $inter->date->format('M j, Y') }}</td>
                       <td class="whitespace-nowrap px-4 py-3 text-slate-600">{{ \Carbon\Carbon::parse($inter->time)->format('h:i A') }}</td>
-                      <td class="whitespace-nowrap px-4 py-3 text-slate-600">{{ $inter->duration }}</td>
+                      <td class="whitespace-nowrap px-4 py-3 text-slate-600">Until ended</td>
                       <td class="whitespace-nowrap px-4 py-3 text-slate-600">{{ $inter->interviewers }}</td>
                     </tr>
                   @empty
@@ -665,22 +665,7 @@
                 </div>
               </div>
 
-              <div>
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Duration</label>
-                <select
-                  class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                  name="duration"
-                  id="duration"
-                >
-                  <option value="5 minutes">5 minutes</option>
-                  <option value="30 minutes">30 minutes</option>
-                  <option value="45 minutes">45 minutes</option>
-                  <option value="60 minutes">60 minutes</option>
-                  <option value="90 minutes">90 minutes</option>
-                </select>
-              </div>
-
-              <div>
+<div>
                 <label class="mb-1 block text-sm font-semibold text-slate-700">Interviewer(s)</label>
                 <input
                   type="text"
@@ -829,7 +814,7 @@
         document.getElementById('interview_type').value = data.interview_type;
         document.getElementById('date').value = data.date;
         document.getElementById('interviewers').value = data.interviewers;
-        document.getElementById('duration').value = data.duration;
+
         document.getElementById('time').value = data.time;
         document.getElementById('email_link').value = data.email_link;
         document.getElementById('url').value = data.url;
@@ -1013,17 +998,8 @@
 
     const now = new Date();
     const nowMs = now.getTime();
-    const completedCards = Array.from(document.querySelectorAll('[data-scheduled-date][data-scheduled-time][data-duration-minutes]'))
-      .filter((card) => {
-        const scheduledDate = card.dataset.scheduledDate;
-        const scheduledTime = card.dataset.scheduledTime;
-        const durationMinutes = parseInt(card.dataset.durationMinutes || '0', 10);
-        if (!scheduledDate || !scheduledTime || Number.isNaN(durationMinutes)) return false;
-        const startMs = new Date(`${scheduledDate}T${scheduledTime}`).getTime();
-        if (Number.isNaN(startMs)) return false;
-        const endMs = startMs + (durationMinutes * 60 * 1000);
-        return nowMs >= endMs;
-      });
+    const completedCards = Array.from(document.querySelectorAll('[data-ended-at]'))
+      .filter(card => Boolean(card.dataset.endedAt));
 
     let todayCount = 0;
     let monthCount = 0;
@@ -1032,9 +1008,7 @@
     completedCards.forEach((card) => {
       const scheduledDate = card.dataset.scheduledDate;
       const scheduledTime = card.dataset.scheduledTime;
-      const durationMinutes = parseInt(card.dataset.durationMinutes || '0', 10);
-      const startMs = new Date(`${scheduledDate}T${scheduledTime}`).getTime();
-      const endDate = new Date(startMs + (durationMinutes * 60 * 1000));
+      const endDate = new Date(card.dataset.endedAt);
 
       if (
         endDate.getFullYear() === now.getFullYear() &&
@@ -1081,7 +1055,6 @@
     cards.forEach((card) => {
       const scheduledDate = card.dataset.scheduledDate;
       const scheduledTime = card.dataset.scheduledTime;
-      const durationMinutes = parseInt(card.dataset.durationMinutes || '0', 10);
       const remainingEl = card.querySelector('[data-role="time-remaining"]');
       const nextLabel = card.querySelector('.next-interview-label');
 
@@ -1090,11 +1063,9 @@
 
       const scheduledMs = new Date(`${scheduledDate}T${scheduledTime}`).getTime();
       if (Number.isNaN(scheduledMs)) return;
-      if (Number.isNaN(durationMinutes)) return;
 
-      const endMs = scheduledMs + (durationMinutes * 60 * 1000);
 
-      if (nowMs >= endMs) {
+      if (card.dataset.endedAt) {
         moveCardToCompleted(card);
       } else {
         card.classList.remove('hidden');
@@ -1110,7 +1081,7 @@
             nextCard = card;
           }
         } else if (remainingEl) {
-          remainingEl.textContent = 'In progress';
+          remainingEl.textContent = `In progress - ${formatRemainingTime(nowMs - scheduledMs)} elapsed`;
         }
       }
 

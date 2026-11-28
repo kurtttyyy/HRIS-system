@@ -8,6 +8,7 @@ use App\Models\Applicant;
 use App\Models\Education;
 use App\Models\Resignation;
 use App\Models\User;
+use App\Support\EmployeePresence;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -467,16 +468,9 @@ class RegisterLoginController extends Controller
     {
         $authUser = Auth::user();
         $tabSession = $this->resolveTabSessionKey($request);
-        $tabSessionScope = $this->resolveTabSessionScope($request);
-        $scopeMapKey = $this->tabScopeMapKeyForScope($tabSessionScope);
         $tabAuthUsers = $request->session()->get('tab_auth_users', []);
         $tabAuthUsersAdmin = $request->session()->get(self::TAB_AUTH_MAP_ADMIN, []);
         $tabAuthUsersEmployee = $request->session()->get(self::TAB_AUTH_MAP_EMPLOYEE, []);
-
-        $removeByTabKey = static function (array $map, string $tabKey): array {
-            unset($map[$tabKey]);
-            return $map;
-        };
 
         $removeByUserId = static function (array $map, int $userId): array {
             if ($userId <= 0) {
@@ -487,21 +481,27 @@ class RegisterLoginController extends Controller
                 ->all();
         };
 
+        $presence = app(EmployeePresence::class);
         if ($tabSession !== '') {
-            // Remove only current tab from its own scope map.
-            if ($scopeMapKey === self::TAB_AUTH_MAP_ADMIN) {
-                $tabAuthUsersAdmin = $removeByTabKey($tabAuthUsersAdmin, $tabSession);
-            } elseif ($scopeMapKey === self::TAB_AUTH_MAP_EMPLOYEE) {
-                $tabAuthUsersEmployee = $removeByTabKey($tabAuthUsersEmployee, $tabSession);
+            $tabUserIds = array_unique(array_filter([
+                (int) ($tabAuthUsersAdmin[$tabSession] ?? 0),
+                (int) ($tabAuthUsersEmployee[$tabSession] ?? 0),
+                (int) ($tabAuthUsers[$tabSession] ?? 0),
+            ]));
+            unset($tabAuthUsersAdmin[$tabSession], $tabAuthUsersEmployee[$tabSession], $tabAuthUsers[$tabSession]);
+            if ($tabUserIds === [] && $authUser) {
+                $tabUserIds = [(int) $authUser->id];
+            } elseif ($tabUserIds !== []) {
+                $authUser = User::find(reset($tabUserIds));
             }
-
-            // Legacy map cleanup: only remove if entry belongs to current user.
-            $legacyMappedUserId = (int) ($tabAuthUsers[$tabSession] ?? 0);
-            if ($legacyMappedUserId > 0 && $legacyMappedUserId === (int) ($authUser?->id ?? 0)) {
-                $tabAuthUsers = $removeByTabKey($tabAuthUsers, $tabSession);
+            foreach ($tabUserIds as $userId) {
+                $presence->update($userId, $tabSession, false);
             }
         } else {
             $authUserId = (int) ($authUser?->id ?? 0);
+            if ($authUserId > 0) {
+                $presence->update($authUserId, $request->session()->getId(), false);
+            }
             $tabAuthUsers = $removeByUserId($tabAuthUsers, $authUserId);
             $tabAuthUsersAdmin = $removeByUserId($tabAuthUsersAdmin, $authUserId);
             $tabAuthUsersEmployee = $removeByUserId($tabAuthUsersEmployee, $authUserId);
@@ -659,14 +659,4 @@ class RegisterLoginController extends Controller
         };
     }
 
-    private function tabScopeMapKeyForScope(string $scope): ?string
-    {
-        $normalizedScope = strtolower(trim($scope));
-
-        return match ($normalizedScope) {
-            'admin' => self::TAB_AUTH_MAP_ADMIN,
-            'employee' => self::TAB_AUTH_MAP_EMPLOYEE,
-            default => null,
-        };
-    }
 }

@@ -82,7 +82,6 @@
 
     .employee-dashboard-header.is-scrolled .employee-dashboard-header__card {
         border-radius: 1.35rem;
-        background-color: rgba(255, 255, 255, 0.9);
         box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
         transform: scale(0.985);
     }
@@ -99,10 +98,6 @@
     .employee-dashboard-header.is-scrolled .employee-dashboard-header__chips,
     .employee-dashboard-header.is-scrolled .employee-dashboard-header__badge {
         transform: translateY(-4px);
-    }
-
-    .employee-dashboard-header.is-scrolled .employee-hand-wave {
-        animation-play-state: paused;
     }
 
     .employee-dashboard-header.is-scrolled .employee-header-orb {
@@ -122,7 +117,6 @@
             min-height: 4.5rem;
             padding: 0.75rem 0.75rem 0.75rem 4rem !important;
             border-radius: 0.9rem !important;
-            background: rgba(255, 255, 255, 0.96) !important;
             box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07) !important;
             transform: none !important;
         }
@@ -185,9 +179,8 @@
             height: 2.25rem;
             align-items: center;
             justify-content: center;
-            border: 1px solid #e2e8f0;
+            border: 1px solid rgba(255, 255, 255, 0.15);
             border-radius: 0.7rem;
-            background: #fff;
             padding: 0;
         }
         .employee-dashboard-header__card .group > button i {
@@ -203,32 +196,32 @@
 </style>
 
 <header id="employee-dashboard-header" class="employee-dashboard-header sticky top-0 z-40 border-b border-transparent bg-transparent px-4 py-4 shadow-none backdrop-blur md:px-8">
-    <div class="employee-dashboard-header__card relative rounded-[1.75rem] border border-white/80 bg-white/80 px-5 py-5 shadow-[0_20px_50px_rgba(15,23,42,0.08)] md:px-7">
-        <div class="employee-header-orb absolute -left-8 top-4 h-24 w-24 rounded-full bg-emerald-200/40 blur-2xl"></div>
-        <div class="employee-header-orb absolute right-8 top-0 h-20 w-20 rounded-full bg-sky-200/40 blur-2xl"></div>
+    <div class="employee-dashboard-header__card relative rounded-[1.75rem] border border-emerald-950/70 bg-[linear-gradient(135deg,_#020617_0%,_#020617_42%,_#111827_68%,_#064e3b_100%)] px-5 py-5 shadow-[0_20px_50px_rgba(15,23,42,0.08)] md:px-7">
+        <div class="employee-header-orb absolute -left-8 top-4 h-24 w-24 rounded-full bg-emerald-400/10 blur-2xl"></div>
+        <div class="employee-header-orb absolute right-8 top-0 h-20 w-20 rounded-full bg-sky-400/10 blur-2xl"></div>
 
         <div class="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
-                <div class="employee-dashboard-header__badge inline-flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.25em] text-emerald-700">
+                <div class="employee-dashboard-header__badge inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.25em] text-emerald-50">
                     {{ $headerBadge !== '' ? $headerBadge : 'Employee Dashboard' }}
                 </div>
-                <h2 class="employee-dashboard-header__title mt-3 text-2xl font-black tracking-tight text-slate-900 md:text-3xl">
+                <h2 class="employee-dashboard-header__title mt-3 text-2xl font-black tracking-tight text-white md:text-3xl">
                     {{ $greeting }}{{ $displayName !== '' ? ', '.$displayName : '' }}
                     <span class="employee-hand-wave text-amber-500">&#128075;</span>
                 </h2>
-                <p class="employee-dashboard-header__subtitle mt-1 max-w-2xl text-sm leading-6 text-slate-600 md:text-base">
+                <p class="employee-dashboard-header__subtitle mt-1 max-w-2xl text-sm leading-6 text-emerald-50/80 md:text-base">
                     {{ $headerSubtitle !== '' ? $headerSubtitle : 'Track requests, review updates, and move through your workday from one clean workspace.' }}
                 </p>
             </div>
 
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
                 <div class="employee-dashboard-header__chips flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-                    <span class="rounded-full bg-emerald-100 px-3 py-2 text-emerald-700">{{ $statusChip !== '' ? $statusChip : 'Ready Today' }}</span>
-                    <span class="rounded-full bg-sky-100 px-3 py-2 text-sky-700">{{ now()->format('M d, Y') }}</span>
+                    <span class="rounded-full border border-white/15 bg-white/10 px-3 py-2 text-emerald-100">{{ $statusChip !== '' ? $statusChip : 'Ready Today' }}</span>
+                    <span class="rounded-full border border-white/15 bg-white/5 px-3 py-2 text-emerald-50">{{ now()->format('M d, Y') }}</span>
                 </div>
 
                 <div class="flex items-center gap-3">
-                    <a href="{{ route('employee.employeeNotifications') }}" class="relative flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-200 hover:text-emerald-700" aria-label="Open notifications">
+                    <a href="{{ route('employee.employeeNotifications') }}" class="relative flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl border border-white/15 bg-white/5 text-emerald-50 shadow-sm transition hover:-translate-y-0.5 hover:bg-white/10" aria-label="Open notifications">
                         <span data-employee-notification-badge data-fallback-count="{{ $notificationCount }}" class="{{ $notificationCount > 0 ? '' : 'hidden ' }}pointer-events-none absolute right-0 top-0 flex h-5 min-w-[1.25rem] -translate-y-1/4 translate-x-1/4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
                             {{ $notificationCount }}
                         </span>
@@ -236,7 +229,7 @@
                     </a>
 
                     <div class="relative group">
-                        <button class="p-2.5 text-slate-600 transition hover:rounded-full hover:bg-slate-100">
+                        <button class="rounded-2xl p-2.5 text-emerald-50 transition hover:bg-white/10">
                             <i class="fa fa-user fa-2x"></i>
                         </button>
 

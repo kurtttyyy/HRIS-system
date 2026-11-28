@@ -2,11 +2,46 @@
 
 namespace App\Support;
 
+use App\Models\PermanencyEvaluation;
+use App\Models\PermanencyEvaluationTemplate;
 use App\Models\User;
 use Carbon\Carbon;
 
 class PermanencyReview
 {
+    public function hasPendingAssignment(User $head): bool
+    {
+        if (!$this->isApprovedEmployee($head) || strcasecmp(trim((string) $head->department_head), 'approved') !== 0) {
+            return false;
+        }
+
+        $assignedId = PermanencyEvaluationTemplate::latest('id')->value('employee_user_id');
+        if ($assignedId === null || (int) $assignedId === (int) $head->id) {
+            return false;
+        }
+
+        $employee = User::with(['employee', 'applicant.position'])->find($assignedId);
+        return $employee !== null
+            && $this->canReviewTeamMember($head, $employee)
+            && !PermanencyEvaluation::where('employee_user_id', $assignedId)->exists();
+    }
+
+    public function canReviewTeamMember(User $head, User $employee): bool
+    {
+        $department = $this->department($head);
+
+        return (int) $head->id !== (int) $employee->id
+            && $this->isApprovedEmployee($employee)
+            && $department !== ''
+            && strcasecmp($department, $this->department($employee)) === 0;
+    }
+
+    private function isApprovedEmployee(User $user): bool
+    {
+        return strcasecmp(trim((string) $user->role), 'employee') === 0
+            && strcasecmp(trim((string) $user->status), 'approved') === 0;
+    }
+
     public function department(User $user): string
     {
         foreach ([$user->department, $user->employee?->department, $user->applicant?->position?->department] as $value) {

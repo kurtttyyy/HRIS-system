@@ -27,12 +27,17 @@
             <div id="evaluation-template-region" data-evaluation-refresh>
             <form method="POST" action="{{ route('admin.employeeEvaluation.publish') }}" class="space-y-6 rounded-3xl border border-slate-200 bg-white p-6">
                 @csrf
-                <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-xl font-bold">Evaluation form</h2><span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">{{ $template ? 'Published on '.$template->created_at->format('M j, Y') : 'Not published yet' }}</span></div>
+                <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-xl font-bold">Evaluation form</h2><span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">{{ $template?->employee_user_id ? 'Published on '.$template->created_at->format('M j, Y') : ($template ? 'Employee assignment required' : 'Not published yet') }}</span></div>
                 <div class="grid gap-5 md:grid-cols-2">
                     <label class="block text-sm font-semibold">Form title<input name="title" required maxlength="150" value="{{ old('title', $template?->title ?? 'Employee Evaluation') }}" class="mt-2 w-full rounded-xl border border-slate-300 p-3"></label>
                     <label class="block text-sm font-semibold">Notice days for permanency reviews<input type="number" name="notice_days" min="0" max="90" required value="{{ old('notice_days', $template?->notice_days ?? 7) }}" class="mt-2 w-full rounded-xl border border-slate-300 p-3"><span class="mt-1 block text-xs font-normal text-slate-500">Applies to the permanency review schedule. Team evaluation questions are available immediately after publishing.</span></label>
                 </div>
                 <label class="block text-sm font-semibold">Instructions for department heads<textarea name="instructions" rows="3" maxlength="3000" class="mt-2 w-full rounded-xl border border-slate-300 p-3">{{ old('instructions', $template?->instructions) }}</textarea></label>
+                <div>
+                    <label for="evaluation-employee-id" class="block text-sm font-semibold">Employee ID</label>
+                    <input id="evaluation-employee-id" name="employee_id" type="text" required maxlength="255" value="{{ old('employee_id', request()->string('employee_id')->trim()->value() ?: $template?->employeeUser?->employee?->employee_id) }}" class="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm" aria-describedby="evaluation-employee-id-help">
+                    <p id="evaluation-employee-id-help" class="mt-1 text-xs text-slate-500">The published form is available only to the selected employee’s department head.</p>
+                </div>
                 <div><h3 class="font-bold">Evaluation questions</h3><p class="mt-1 text-sm text-slate-500">Each question uses a scale from 1 to 5 and contributes equally to the overall rating.</p></div>
                 <div id="criteria-list" class="space-y-3">
                     @foreach (old('criteria', $template?->criteria ?? [['label' => 'Quality of work', 'description' => 'Accuracy, completeness, and consistency.'], ['label' => 'Attendance and reliability', 'description' => 'Punctuality, attendance, and dependability.'], ['label' => 'Teamwork and conduct', 'description' => 'Collaboration, professionalism, and communication.']]) as $index => $criterion)

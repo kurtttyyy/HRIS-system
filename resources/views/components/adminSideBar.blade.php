@@ -107,15 +107,6 @@
       return false;
     };
 
-    $normalizeEmployeeDocumentLabel = static function (string $value): string {
-      $normalized = strtolower(trim($value));
-      if ($normalized === '') {
-        return '';
-      }
-
-      return preg_replace('/\s+/', ' ', $normalized);
-    };
-
     $employeeAlertCandidates = \App\Models\User::query()
       ->with([
         'employee:id,user_id,account_number,sex,civil_status,contact_number,birthday,address',
@@ -160,13 +151,7 @@
           ->where('type', '!=', '__FOLDER__')
           ->get()
           ->groupBy('applicant_id')
-          ->map(function ($documents) use ($normalizeEmployeeDocumentLabel) {
-            return $documents
-              ->map(fn ($doc) => $normalizeEmployeeDocumentLabel((string) ($doc->type ?: $doc->filename)))
-              ->filter()
-              ->unique()
-              ->values();
-          });
+          ->map(fn ($documents) => \App\Support\EmployeeDocumentFolder::uploadedRequirementKeys($documents));
 
         $employeeRequiredDocumentsByApplicant = \App\Models\ApplicantDocument::query()
           ->select(['applicant_id', 'type'])
@@ -186,8 +171,7 @@
           ->mapWithKeys(function ($applicantId) use (
             $defaultRequiredDocuments,
             $employeeRequiredDocumentsByApplicant,
-            $employeeUploadedDocumentTypesByApplicant,
-            $normalizeEmployeeDocumentLabel
+            $employeeUploadedDocumentTypesByApplicant
           ) {
             $requiredDocuments = $employeeRequiredDocumentsByApplicant->get($applicantId, $defaultRequiredDocuments)
               ->map(fn ($item) => trim((string) $item))
@@ -195,11 +179,7 @@
               ->values();
 
             $uploadedDocuments = $employeeUploadedDocumentTypesByApplicant->get($applicantId, collect());
-            $missingCount = $requiredDocuments
-              ->filter(function ($required) use ($uploadedDocuments, $normalizeEmployeeDocumentLabel) {
-                return !$uploadedDocuments->contains($normalizeEmployeeDocumentLabel((string) $required));
-              })
-              ->count();
+            $missingCount = \App\Support\EmployeeDocumentFolder::missingRequirements($requiredDocuments, $uploadedDocuments)->count();
 
             return [$applicantId => $missingCount];
           });
@@ -238,6 +218,11 @@
   .admin-sidebar {
     background: linear-gradient(180deg, #020617 0%, #111827 54%, #064e3b 100%);
     box-shadow: 8px 0 24px rgba(2, 6, 23, 0.4);
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .admin-sidebar::-webkit-scrollbar {
+    display: none;
   }
   .admin-sidebar nav a,
   .admin-sidebar nav summary {

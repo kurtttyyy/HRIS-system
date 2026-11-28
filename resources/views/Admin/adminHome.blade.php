@@ -391,6 +391,160 @@
         </div>
       </section>
 
+      <figure class="m-0 min-w-0 rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+        <figcaption class="flex items-start gap-4">
+          <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700" aria-hidden="true">
+            <i class="fa-solid fa-chart-line"></i>
+          </span>
+          <div class="min-w-0">
+            <h2 class="admin-display text-xl leading-tight text-slate-900 lg:text-2xl">Monthly workforce activity</h2>
+            <p class="mt-2 text-sm leading-5 text-slate-600">Employee registrations, resignations, and job applications in {{ $employeeAccountChartYear }}.</p>
+          </div>
+        </figcaption>
+
+        @php
+          $activitySeries = [
+              'accounts' => ['New employee accounts', '#3730a3', null],
+              'resignations' => ['Resignations', '#b91c1c', '8 4'],
+              'applications' => ['Job applications', '#047857', '2 4'],
+          ];
+          $accountChartStep = max(1, (int) ceil(max(array_map('max', $monthlyActivity)) / 4));
+          $accountChartMax = $accountChartStep * 4;
+          $accountChartPoints = [];
+          $accountChartMonths = array_keys($monthlyActivity['accounts']);
+          $activityTooltips = [];
+          $latestAccountCount = null;
+          $latestAccountY = null;
+          foreach ($monthlyActivity as $series => $counts) {
+              foreach ($accountChartMonths as $index => $month) {
+                  if ($counts[$month] !== null) {
+                      $accountChartPoints[$series][$month] = [5 + $index * 10, 100 - ($counts[$month] / $accountChartMax * 100)];
+                  }
+              }
+          }
+          if (!empty($accountChartPoints['accounts'])) {
+              $latestMonth = array_key_last($accountChartPoints['accounts']);
+              $latestAccountCount = $monthlyActivity['accounts'][$latestMonth];
+              $latestAccountY = $accountChartPoints['accounts'][$latestMonth][1];
+          }
+          foreach ($accountChartMonths as $month) {
+              $lines = ["{$month} {$employeeAccountChartYear}"];
+              foreach ($activitySeries as $series => [$label]) {
+                  $count = $monthlyActivity[$series][$month];
+                  if ($count === null) {
+                      continue;
+                  }
+                  $lines[] = $label.': '.number_format($count);
+              }
+              $days = $dailyActivity[$month] ?? [];
+              ksort($days);
+              foreach ($days as $date => $counts) {
+                  $dailyCounts = [];
+                  foreach ($counts as $series => $count) {
+                      $dailyCounts[] = number_format($count).' '.strtolower($activitySeries[$series][0]);
+                  }
+                  $lines[] = \Illuminate\Support\Carbon::parse($date)->format('M j, Y').' — '.implode(', ', $dailyCounts);
+              }
+              $activityTooltips[$month] = implode("\n", $lines);
+          }
+        @endphp
+        <ul class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-slate-700">
+          @foreach($activitySeries as [$label, $color, $dash])
+            <li class="flex items-center gap-2">
+              <svg width="24" height="8" aria-hidden="true">
+                <line x1="1" x2="23" y1="4" y2="4" stroke="{{ $color }}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="{{ $dash ?? 'none' }}" />
+              </svg>
+              {{ $label }}
+            </li>
+          @endforeach
+        </ul>
+        <div class="mt-4 overflow-x-auto rounded-2xl border border-slate-200 bg-slate-50 px-4 pt-6 pb-4 sm:px-5" aria-hidden="true">
+          <div class="grid min-w-[28rem] grid-cols-[minmax(0,1fr)_auto]">
+            <div class="relative h-56 border-r border-b border-slate-600 sm:h-64">
+              <svg class="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 120 100" preserveAspectRatio="none" focusable="false">
+                <defs>
+                  <pattern id="employee-accounts-grid" width="2" height="5" patternUnits="userSpaceOnUse">
+                    <path d="M 2 0 H 0 V 5" fill="none" stroke="#e2e8f0" vector-effect="non-scaling-stroke" />
+                  </pattern>
+                </defs>
+                <rect width="120" height="100" fill="url(#employee-accounts-grid)" />
+                @foreach([0, 25, 50, 75, 100] as $gridLine)
+                  <line x1="0" x2="120" y1="{{ $gridLine }}" y2="{{ $gridLine }}" stroke="#cbd5e1" vector-effect="non-scaling-stroke" />
+                @endforeach
+                @for($column = 0; $column < 120; $column += 10)
+                  <line x1="{{ $column }}" x2="{{ $column }}" y1="0" y2="100" stroke="#cbd5e1" vector-effect="non-scaling-stroke" />
+                @endfor
+                @foreach($activitySeries as $series => [$label, $color, $dash])
+                  @php
+                    $points = $accountChartPoints[$series] ?? [];
+                  @endphp
+                  @if(count($points) > 1)
+                    <polyline points="{{ implode(' ', array_map(fn ($point) => implode(',', $point), $points)) }}" fill="none" stroke="{{ $color }}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="{{ $dash ?? 'none' }}" vector-effect="non-scaling-stroke" />
+                  @endif
+                @endforeach
+              </svg>
+              @foreach($activitySeries as $series => [$label, $color, $dash])
+                @foreach($accountChartPoints[$series] ?? [] as $month => [$x, $y])
+                  <span class="group absolute grid h-5 w-5 -translate-x-1/2 -translate-y-1/2 place-items-center"
+                        style="left: {{ $x / 120 * 100 }}%; top: {{ $y }}%;"
+                        title="{{ $activityTooltips[$month] }}">
+                    <span class="pointer-events-none h-2 w-2 rounded-full {{ count($accountChartPoints[$series]) === 1 ? '' : 'opacity-0 group-hover:opacity-100' }}"
+                          style="background-color: {{ $color }};"></span>
+                  </span>
+                @endforeach
+              @endforeach
+            </div>
+            <div class="relative min-w-10 pl-2 text-xs leading-none tabular-nums text-slate-600">
+              @for($tick = 4; $tick >= 0; $tick--)
+                @php
+                  $tickY = 100 - $tick * 25;
+                @endphp
+                <span class="absolute left-0 h-px w-1 bg-slate-600" style="top: {{ $tickY }}%;"></span>
+                <span class="relative block h-0 whitespace-nowrap"
+                      style="top: {{ $tickY }}%; transform: translateY(-0.5em); {{ $latestAccountY !== null && abs($tickY - $latestAccountY) < 8 ? 'visibility: hidden;' : '' }}">
+                  {{ number_format($tick * $accountChartStep) }}
+                </span>
+              @endfor
+              @if($latestAccountCount !== null)
+                <span class="invisible block h-0 whitespace-nowrap px-1.5 font-semibold">{{ number_format($latestAccountCount) }}</span>
+                <span class="absolute left-0 -translate-y-1/2 whitespace-nowrap rounded-r bg-indigo-800 px-1.5 py-1 font-semibold text-white"
+                      style="top: {{ $latestAccountY }}%;">{{ number_format($latestAccountCount) }}</span>
+              @endif
+            </div>
+            <div class="grid grid-cols-12 text-center text-xs text-slate-600">
+              @foreach($accountChartMonths as $month)
+                <span class="relative pt-2 before:absolute before:top-0 before:left-1/2 before:h-1 before:w-px before:bg-slate-600">{{ $month }}</span>
+              @endforeach
+            </div>
+          </div>
+        </div>
+        <details class="mt-4 text-sm text-slate-600">
+          <summary class="w-fit cursor-pointer font-medium text-slate-700">Monthly counts</summary>
+          <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-left tabular-nums">
+              <thead>
+                <tr>
+                  <th scope="col" class="p-2">Month</th>
+                  @foreach($activitySeries as [$label])
+                    <th scope="col" class="p-2">{{ $label }}</th>
+                  @endforeach
+                </tr>
+              </thead>
+              <tbody>
+                @foreach($accountChartMonths as $month)
+                  <tr class="border-t border-slate-200">
+                    <th scope="row" class="p-2 font-medium">{{ $month }}</th>
+                    @foreach($monthlyActivity as $counts)
+                      <td class="p-2">{{ $counts[$month] === null ? '—' : number_format($counts[$month]) }}</td>
+                    @endforeach
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </figure>
+
       <section class="quick-actions-section dashboard-reveal rounded-[2rem] border border-slate-200 bg-white/85 p-6 shadow-sm backdrop-blur-sm" style="--dashboard-delay: 120ms;">
         <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div><p class="admin-kicker text-xs font-semibold uppercase text-sky-700">Quick Actions</p><h2 class="admin-display mt-2 text-2xl text-slate-900">Jump into the next admin task.</h2></div>

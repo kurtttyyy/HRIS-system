@@ -9,6 +9,20 @@ use Tests\TestCase;
 
 class ReportPeriodTest extends TestCase
 {
+    public function test_report_period_accepts_controller_carbon_dates(): void
+    {
+        $user = (new User)->forceFill(['created_at' => '2026-10-15']);
+        $user->setRelation('employee', null);
+        $user->setRelation('applicant', null);
+        $start = \Carbon\Carbon::parse('2026-10-01')->startOfDay();
+        $end = \Carbon\Carbon::parse('2026-10-31')->endOfDay();
+
+        $this->assertTrue(ReportPeriod::employeeJoinedIn($user, $start, $end));
+
+        $user->forceFill(['created_at' => '2026-11-01']);
+        $this->assertFalse(ReportPeriod::employeeJoinedIn($user, $start, $end));
+    }
+
     public function test_month_filter_uses_employment_date_before_account_creation(): void
     {
         $user = (new User)->forceFill(['created_at' => '2026-10-27']);

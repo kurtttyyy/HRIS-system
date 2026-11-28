@@ -90,10 +90,6 @@
       margin-bottom: 0.75rem !important;
       font-size: 0.9rem;
     }
-    .employee-service-timeline-scroll {
-      max-height: 20rem !important;
-      padding-right: 0 !important;
-    }
     .employee-service-timeline-item {
       padding: 0.25rem 0 0.25rem 2rem !important;
     }
@@ -148,25 +144,36 @@
       font-size: 0.6rem !important;
     }
   }
+
+  html[data-theme="dark"] .employee-service-stats > div {
+    background: #18253a !important;
+    border: 1px solid #334155;
+    color: #e0e7ff;
+  }
+
+  html[data-theme="dark"] .employee-service-sidebar a:hover,
+  html[data-theme="dark"] .employee-service-sidebar button:hover {
+    background-color: #334155;
+  }
 </style>
-<div x-show="tab==='record'" x-transition class="employee-service-record w-full p-6">
+<div x-show="tab==='record'" x-transition class="employee-service-record w-full p-4 sm:p-6">
 
   <!-- Main Container -->
   <div class="max-w-7xl mx-auto space-y-6">
 
     <!-- Top Info Cards -->
     <div class="employee-service-info grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="bg-white rounded-xl p-4 shadow">
+      <div class="employee-profile-section-card rounded-2xl p-4">
         <p class="text-xs text-gray-400">EMPLOYEE ID</p>
         <p class="font-semibold mt-1" x-text="selectedEmployee?.employee?.employee_id ?? '-'"></p>
       </div>
 
-      <div class="bg-white rounded-xl p-4 shadow">
+      <div class="employee-profile-section-card rounded-2xl p-4">
         <p class="text-xs text-gray-400">DEPARTMENT</p>
         <p class="font-semibold mt-1" x-text="selectedEmployee?.department ?? selectedEmployee?.employee?.department ?? selectedEmployee?.applicant?.position?.department ?? '-'"></p>
       </div>
 
-      <div class="bg-white rounded-xl p-4 shadow">
+      <div class="employee-profile-section-card rounded-2xl p-4">
         <p class="text-xs text-gray-400">DATE HIRED</p>
         <p
           class="font-semibold mt-1"
@@ -183,7 +190,7 @@
         ></p>
       </div>
 
-      <div class="bg-white rounded-xl p-4 shadow">
+      <div class="employee-profile-section-card rounded-2xl p-4">
         <p class="text-xs text-gray-400">STATUS</p>
         <span
           class="inline-block px-3 py-1 rounded-full text-sm mt-1"
@@ -250,10 +257,10 @@
     <div class="employee-service-content grid grid-cols-1 lg:grid-cols-3 gap-6">
 
       <!-- Service Timeline -->
-      <div class="employee-service-timeline lg:col-span-2 bg-white rounded-xl p-6 shadow">
+      <div class="employee-service-timeline lg:col-span-2 employee-profile-section-card rounded-2xl p-4 sm:p-5">
         <h2 class="font-semibold mb-6">Service Timeline</h2>
 
-        <div class="employee-service-timeline-scroll relative max-h-[30rem] overflow-y-auto pr-2">
+        <div class="relative">
           <span class="absolute left-3 top-2 bottom-2 w-px bg-indigo-200"></span>
 
           <template x-for="(timelineItem, index) in buildServiceTimeline()" :key="`${timelineItem.type}-${index}`">
@@ -284,7 +291,7 @@
       <div class="employee-service-sidebar space-y-6">
 
         <!-- Leave Balance -->
-        <div class="bg-white rounded-xl p-6 shadow">
+        <div class="employee-profile-section-card rounded-2xl p-4 sm:p-5">
           <h2 class="font-semibold mb-4">Leave Balance</h2>
 
           <div class="mb-4">
@@ -316,26 +323,26 @@
         </div>
 
         <!-- Quick Actions -->
-        <div class="bg-white rounded-xl p-6 shadow">
+        <div class="employee-profile-section-card rounded-2xl p-4 sm:p-5">
           <h2 class="font-semibold mb-4">Quick Actions</h2>
           <div class="space-y-3">
 
             <button
               @click="emailOpen = true"
-              class="w-full border rounded-lg py-2 hover:bg-gray-50">
+              class="w-full rounded-lg border border-slate-300 py-2 text-slate-700 hover:bg-slate-100">
               Send Email
             </button>
 
 
             <a
               :href="selectedEmployee?.id ? '{{ route('admin.PersonalDetail.serviceRecordEdit') }}?user_id=' + selectedEmployee.id : '#'"
-              class="block w-full border rounded-lg py-2 text-center hover:bg-gray-50">
+              class="block w-full rounded-lg border border-slate-300 py-2 text-center text-slate-700 hover:bg-slate-100">
               Edit Record
             </a>
 
             <a
               :href="selectedEmployee?.id ? '{{ route('admin.PersonalDetail.serviceRecordEdit.downloadWord') }}?user_id=' + selectedEmployee.id : '#'"
-              class="block w-full border rounded-lg py-2 text-center hover:bg-gray-50">
+              class="block w-full rounded-lg border border-slate-300 py-2 text-center text-slate-700 hover:bg-slate-100">
               Download Word
             </a>
           </div>

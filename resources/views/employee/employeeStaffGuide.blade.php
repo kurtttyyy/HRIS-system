@@ -16,6 +16,95 @@
             background-image: linear-gradient(135deg, #022c22 0%, #064e3b 55%, #047857 100%);
         }
 
+        .employee-staff-guide-header[data-nc-grid-region] {
+            --nc-hover-shadow: 0 3px 5px rgb(0 0 0 / 58%), 0 8px 14px rgb(0 0 0 / 30%);
+        }
+
+        .staff-handbook-scene {
+            display: grid;
+            width: 100%;
+            justify-items: center;
+            align-items: center;
+            min-height: 12rem;
+            perspective: 700px;
+            background: transparent;
+        }
+
+        .staff-handbook {
+            position: relative;
+            width: 7rem;
+            height: 9rem;
+            transform-style: preserve-3d;
+            transform: rotateX(12deg) rotateY(-24deg) rotateZ(-10deg);
+            animation: staff-handbook-float 4.5s ease-in-out infinite;
+        }
+
+        .staff-handbook-cover,
+        .staff-handbook-back {
+            position: absolute;
+            inset: 0;
+            border: 1px solid #a7f3d0aa;
+            border-radius: 0.25rem 0.65rem 0.65rem 0.25rem;
+            background: linear-gradient(145deg, #14795f, #04392c);
+        }
+
+        .staff-handbook-cover {
+            display: grid;
+            place-content: center;
+            justify-items: center;
+            gap: 0.65rem;
+            transform: translateZ(9px);
+            transform-origin: left center;
+            transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+            color: #d1fae5;
+        }
+
+        .staff-handbook-scene:focus-visible .staff-handbook-cover {
+            outline: 2px solid #d1fae5;
+            outline-offset: 3px;
+        }
+
+        .staff-handbook-scene[aria-pressed="true"] .staff-handbook-cover {
+            transform: translateZ(9px) rotateY(-82deg);
+        }
+
+        .staff-handbook-page {
+            position: absolute;
+            inset: 4px;
+            border-radius: 0 0.45rem 0.45rem 0;
+            background: repeating-linear-gradient(#64748b45 0 1px, transparent 1px 10px) center / 70% 58% no-repeat, #f0fdf4;
+            transform: translateZ(7px);
+        }
+
+        .staff-handbook-back {
+            transform: translateZ(-9px);
+        }
+
+        .staff-handbook-pages,
+        .staff-handbook-spine {
+            position: absolute;
+            top: 3px;
+            bottom: 3px;
+            width: 18px;
+        }
+
+        .staff-handbook-pages {
+            right: -9px;
+            transform: rotateY(90deg);
+            background: repeating-linear-gradient(90deg, #ecfdf5 0 2px, #a7cbbd 2px 3px);
+        }
+
+        .staff-handbook-spine {
+            left: -9px;
+            transform: rotateY(-90deg);
+            background: #05533f;
+        }
+
+        @keyframes staff-handbook-float {
+            0%, 100% { transform: rotateX(12deg) rotateY(-24deg) rotateZ(-10deg); }
+            50% { transform: translateY(-12px) rotateX(20deg) rotateY(-42deg) rotateZ(-6deg); }
+        }
+
         #employee-staff-guide-page .employee-staff-guide-reveal {
             opacity: 1;
             transform: translateY(0);
@@ -60,6 +149,9 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
+            .staff-handbook { animation: none; }
+            .staff-handbook-cover { transition: none; }
+
             #employee-staff-guide-page .employee-staff-guide-reveal,
             #employee-staff-guide-page .employee-staff-guide-icon-pop,
             #employee-staff-guide-page .employee-staff-guide-card-motion {
@@ -344,18 +436,30 @@
                 ];
             @endphp
 
-            <section class="employee-staff-guide-header relative overflow-hidden rounded-[2rem] border border-emerald-950/40 text-white shadow-2xl">
-                <div class="absolute -bottom-20 left-12 h-56 w-56 rounded-full border border-white/15"></div>
-                <div class="absolute -bottom-28 left-44 h-72 w-72 rounded-full border border-white/10"></div>
-                <div class="relative p-6 md:p-8">
-                    <div class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[11px] font-black uppercase tracking-[0.18em] text-emerald-100">
-                        <i class="fa fa-sitemap"></i>
-                        System Documentation
+            <section data-nc-grid-region class="employee-staff-guide-header relative isolate overflow-hidden rounded-[2rem] border border-emerald-950/40 text-white shadow-2xl">
+                @include('components.nc-flip-grid')
+                <div class="relative z-[3] p-6 md:p-8">
+                    <div class="grid items-center gap-3 md:grid-cols-[minmax(0,1fr)_13rem] md:gap-8">
+                        <div>
+                            <h1 class="text-4xl font-black tracking-tight md:text-5xl">Staff Guide</h1>
+                            <p class="mt-3 max-w-3xl text-sm font-medium leading-6 text-emerald-50 md:text-base">
+                                Find step-by-step instructions for employee records, leave requests, payslips, and other HR tasks.
+                            </p>
+                        </div>
+                        <button type="button" id="staff-handbook-toggle" aria-pressed="false" aria-label="Open handbook"
+                            class="staff-handbook-scene cursor-pointer focus-visible:outline-none">
+                            <span class="staff-handbook" aria-hidden="true">
+                                <span class="staff-handbook-back"></span>
+                                <span class="staff-handbook-spine"></span>
+                                <span class="staff-handbook-pages"></span>
+                                <span class="staff-handbook-page"></span>
+                                <span class="staff-handbook-cover">
+                                    <i class="fa fa-book text-2xl"></i>
+                                    <span class="text-xs font-bold tracking-wider">STAFF GUIDE</span>
+                                </span>
+                            </span>
+                        </button>
                     </div>
-                    <h1 class="mt-5 text-4xl font-black tracking-tight md:text-5xl">Staff Guide</h1>
-                    <p class="mt-3 max-w-3xl text-sm font-medium leading-6 text-emerald-50 md:text-base">
-                        Complete employee-side documentation for how the HRIS works, what each staff module is for, and what actions employees should take from login to daily HR follow-ups.
-                    </p>
 
                     <div class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <div class="border-white/15 sm:border-r">
@@ -668,6 +772,12 @@
 </div>
 
 <script>
+    const handbookToggle = document.getElementById('staff-handbook-toggle');
+    handbookToggle.addEventListener('click', () => {
+        const isOpen = handbookToggle.getAttribute('aria-pressed') === 'true';
+        handbookToggle.setAttribute('aria-pressed', String(!isOpen));
+    });
+
     const initEmployeeStaffGuideAnimation = () => {
         const page = document.getElementById('employee-staff-guide-page');
         if (!page) return;

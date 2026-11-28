@@ -3,16 +3,12 @@
 @section('page-loader')
 <div id="page-loader" class="page-loader" role="status">
     <div class="loader-content">
-        <div class="loader-icon">
-            <div class="dot dot-1"></div>
-            <div class="dot dot-2"></div>
-            <div class="dot dot-3"></div>
+        <div class="careers-loader-badge" aria-hidden="true">
+            <img src="{{ asset('images/logo.webp') }}" alt="" width="64" height="64">
         </div>
-        <div class="loader-text">
-            loading opportunities<span class="dots">...</span>
-        </div>
+        <div class="loader-text">Loading opportunities…</div>
     </div>
-            </div>
+</div>
 @endsection
 @push('loader-script')
 <script>
@@ -241,6 +237,7 @@
     }
 
     .careers-hero {
+        --nc-hover-shadow: 0 3px 5px rgb(0 0 0 / 58%), 0 8px 14px rgb(0 0 0 / 30%);
         min-height: 560px;
         padding: 6rem 0 7rem;
         display: flex;
@@ -287,7 +284,7 @@
         border-radius: 2rem;
         background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.06));
         box-shadow: 0 24px 80px rgba(0, 0, 0, 0.22);
-        backdrop-filter: blur(10px);
+        backdrop-filter: blur(4px);
     }
 
     .hero-kicker {
@@ -1724,7 +1721,7 @@
 </style>
 
 <main id="guest-index-page" class="careers-page">
-<section class="hero careers-hero text-white position-relative overflow-hidden">
+<section data-nc-grid-region class="hero careers-hero text-white position-relative overflow-hidden">
 
     <!-- Carousel Background -->
     <div id="heroCarousel" class="carousel slide carousel-fade position-absolute top-0 start-0 w-100 h-100"
@@ -1749,7 +1746,10 @@
         </div>
     </div>
 
-    <div class="hero-backdrop"></div>
+    <div class="hero-backdrop" aria-hidden="true">
+        @include('components.nc-flip-grid')
+    </div>
+
 
     <!-- Hero Content -->
     <div class="container text-center position-relative z-3">

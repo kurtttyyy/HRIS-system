@@ -9,6 +9,7 @@ use App\Models\Resignation;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -26,12 +27,7 @@ class EmployeeStoreController extends Controller
             'uploadFile' => 'required|file|max:5120',
         ]);
 
-        $user = Auth::id();
-
-        $applicant = Applicant::where('user_id', $user)
-                                    ->where('application_status', 'Hired')
-                                    ->latest('id')
-                                    ->first();
+        $applicant = Auth::user()?->applicant;
 
         if (!$applicant) {
             return redirect()->back()->with('error', 'No hired applicant record found.');
@@ -114,13 +110,10 @@ class EmployeeStoreController extends Controller
     {
         $attrs = $request->validate([
             'folder_name' => 'required|string|max:80',
+            'parent_folder_id' => 'nullable|integer|min:1',
         ]);
 
-        $userId = Auth::id();
-        $applicant = Applicant::where('user_id', $userId)
-            ->where('application_status', 'Hired')
-            ->latest('id')
-            ->first();
+        $applicant = Auth::user()?->applicant;
 
         if (!$applicant) {
             return redirect()->back()->withFragment('document-folder-area')->withErrors(['folder_name' => 'No hired applicant record found.']);
@@ -128,34 +121,126 @@ class EmployeeStoreController extends Controller
 
         $folderName = trim((string) $attrs['folder_name']);
         $folderKey = $this->normalizeFolderKey($folderName);
-        if ($folderKey === '') {
+        if (in_array($folderKey, ['', 'all', 'unfiled'], true)) {
             return redirect()->back()->withFragment('document-folder-area')->withErrors(['folder_name' => 'Folder name is invalid.'])->withInput();
         }
 
-        $existingFolders = $this->folderOptionsForApplicant((int) $applicant->id);
-        if (array_key_exists($folderKey, $existingFolders)) {
-            return redirect()->back()->withFragment('document-folder-area')->withErrors(['folder_name' => 'That folder already exists.'])->withInput();
+        return DB::transaction(function () use ($applicant, $attrs, $folderName, $folderKey) {
+            Applicant::query()->lockForUpdate()->findOrFail($applicant->id);
+            $parentId = $attrs['parent_folder_id'] ?? null;
+            if ($parentId !== null && !$this->ownedFolders((int) $applicant->id)->whereKey($parentId)->exists()) {
+                return back()->withFragment('document-folder-area')->withErrors(['folder_name' => 'The destination folder is unavailable.'])->withInput();
+            }
+            $existingFolders = $this->folderOptionsForApplicant((int) $applicant->id);
+            if (array_key_exists($folderKey, $existingFolders) || in_array($folderKey, array_map($this->normalizeFolderKey(...), $existingFolders), true)) {
+                return back()->withFragment('document-folder-area')->withErrors(['folder_name' => 'That folder already exists.'])->withInput();
+            }
+
+            ApplicantDocument::create([
+                'applicant_id' => $applicant->id,
+                'type' => self::FOLDER_TYPE,
+                'filename' => $folderName,
+                'filepath' => 'system/folders/'.$folderKey,
+                'mime_type' => 'inode/directory',
+                'size' => 0,
+                'parent_folder_id' => $parentId,
+            ]);
+
+            return back()->withFragment('document-folder-area')->with('success', 'Folder created successfully.');
+        });
+    }
+
+    public function rename_folder(Request $request, int $folderId)
+    {
+        $attrs = $request->validate(['folder_name' => 'required|string|max:80']);
+        $applicant = Auth::user()?->applicant;
+        abort_unless($applicant, 404);
+        $name = trim($attrs['folder_name']);
+        $nameKey = $this->normalizeFolderKey($name);
+
+        return DB::transaction(function () use ($applicant, $folderId, $name, $nameKey) {
+            Applicant::query()->lockForUpdate()->findOrFail($applicant->id);
+            $folders = $this->ownedFolders((int) $applicant->id)->get();
+            $folder = $folders->find($folderId);
+            abort_unless($folder, 404);
+
+            if (in_array($nameKey, ['', 'all', 'unfiled'], true) || $folders->contains(
+                fn (ApplicantDocument $other) => !$other->is($folder) && $this->normalizeFolderKey($other->filename) === $nameKey
+            )) {
+                return back()->withFragment('document-folder-area')->withErrors(['folder_name' => 'Choose a valid folder name that is not already in use.']);
+            }
+
+            $folder->update(['filename' => $name]);
+
+            return back()->withFragment('document-folder-area')->with('success', 'Folder renamed successfully.');
+        });
+    }
+
+    public function move_folder(Request $request, int $folderId)
+    {
+        $attrs = $request->validate([
+            'parent_folder_id' => 'present|nullable|integer|min:1',
+            'current_folder' => 'nullable|string|max:120',
+        ]);
+        $returnParams = $request->filled('tab_session') ? ['tab_session' => $request->input('tab_session')] : [];
+        if (!empty($attrs['current_folder']) && $attrs['current_folder'] !== 'all') {
+            $returnParams['folder'] = $attrs['current_folder'];
+        }
+        if (!Auth::check()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Your session expired. Sign in again to move folders.'], 401);
+            }
+            return redirect()->route('login_display', $returnParams);
         }
 
-        ApplicantDocument::create([
-            'applicant_id' => $applicant->id,
-            'type' => self::FOLDER_TYPE,
-            'filename' => $folderName,
-            'filepath' => 'system/folders/'.$folderKey,
-            'mime_type' => 'inode/directory',
-            'size' => 0,
-        ]);
+        $moveError = function (string $message, int $status) use ($request, $returnParams) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $message], $status)
+                : redirect()->route('employee.employeeDocument', $returnParams)->withFragment('document-folder-area')
+                    ->withErrors(['documents' => $message]);
+        };
 
-        return redirect()->back()->withFragment('document-folder-area')->with('success', 'Folder created successfully.');
+        $applicant = Auth::user()?->applicant;
+        if (!$applicant) {
+            return $moveError('No hired applicant record found.', 404);
+        }
+
+        return DB::transaction(function () use ($applicant, $attrs, $folderId, $returnParams, $request, $moveError) {
+            Applicant::query()->lockForUpdate()->findOrFail($applicant->id);
+            $folders = $this->ownedFolders((int) $applicant->id)->get()->keyBy('id');
+            $folder = $folders->get($folderId);
+            if (!$folder) {
+                return $moveError('This folder is no longer available to move.', 404);
+            }
+            $parentId = isset($attrs['parent_folder_id']) ? (int) $attrs['parent_folder_id'] : null;
+            $visited = [$folderId => true];
+            for ($ancestorId = $parentId; $ancestorId !== null; $ancestorId = $ancestor->parent_folder_id) {
+                $ancestor = $folders->get($ancestorId);
+                if (!$ancestor || isset($visited[$ancestorId])) {
+                    return $moveError('Choose a destination outside the folder and its subfolders.', 422);
+                }
+                $visited[$ancestorId] = true;
+            }
+
+            $folder->update(['parent_folder_id' => $parentId]);
+
+            if ($request->expectsJson()) {
+                return response()->noContent();
+            }
+
+            return redirect()->route('employee.employeeDocument', $returnParams)->withFragment('document-folder-area')
+                ->with('success', 'Folder moved successfully.');
+        });
+    }
+
+    private function ownedFolders(int $applicantId): \Illuminate\Database\Eloquent\Builder
+    {
+        return ApplicantDocument::query()->where('applicant_id', $applicantId)->where('type', self::FOLDER_TYPE);
     }
 
     public function remove_document($id)
     {
-        $userId = Auth::id();
-        $applicant = Applicant::where('user_id', $userId)
-            ->where('application_status', 'Hired')
-            ->latest('id')
-            ->first();
+        $applicant = Auth::user()?->applicant;
 
         if (!$applicant) {
             return redirect()->back()->withFragment('document-folder-area')->withErrors(['documents' => 'No hired applicant record found.']);
@@ -163,6 +248,7 @@ class EmployeeStoreController extends Controller
 
         $document = ApplicantDocument::where('id', $id)
             ->where('applicant_id', $applicant->id)
+            ->where('type', '!=', self::FOLDER_TYPE)
             ->first();
 
         if (!$document) {
@@ -185,11 +271,7 @@ class EmployeeStoreController extends Controller
             'folder_key' => 'nullable|string|max:120',
         ]);
 
-        $userId = Auth::id();
-        $applicant = Applicant::where('user_id', $userId)
-            ->where('application_status', 'Hired')
-            ->latest('id')
-            ->first();
+        $applicant = Auth::user()?->applicant;
 
         if (!$applicant) {
             return redirect()->back()->withFragment('document-folder-area')->withErrors(['documents' => 'No hired applicant record found.']);
@@ -249,11 +331,7 @@ class EmployeeStoreController extends Controller
 
     public function remove_folder(string $folderKey)
     {
-        $userId = Auth::id();
-        $applicant = Applicant::where('user_id', $userId)
-            ->where('application_status', 'Hired')
-            ->latest('id')
-            ->first();
+        $applicant = Auth::user()?->applicant;
 
         if (!$applicant) {
             return redirect()->back()->withFragment('document-folder-area')->withErrors(['documents' => 'No hired applicant record found.']);
@@ -264,44 +342,65 @@ class EmployeeStoreController extends Controller
             return redirect()->back()->withFragment('document-folder-area')->withErrors(['documents' => 'Folder not found.']);
         }
 
-        $folderRecord = ApplicantDocument::query()
-            ->where('applicant_id', $applicant->id)
-            ->where('type', self::FOLDER_TYPE)
-            ->get()
-            ->first(function (ApplicantDocument $folder) use ($normalizedFolderKey) {
-                return $this->folderKeyFromPath((string) $folder->filepath) === $normalizedFolderKey;
-            });
+        return DB::transaction(function () use ($applicant, $normalizedFolderKey) {
+            Applicant::query()->lockForUpdate()->findOrFail($applicant->id);
+
+            return $this->removeOwnedFolder($applicant, $normalizedFolderKey);
+        });
+    }
+
+    private function removeOwnedFolder(Applicant $applicant, string $normalizedFolderKey)
+    {
+        $folders = $this->ownedFolders((int) $applicant->id)->get();
+        $folderRecord = $folders->first(fn (ApplicantDocument $folder) =>
+            $this->folderKeyFromPath((string) $folder->filepath) === $normalizedFolderKey
+        );
 
         if (!$folderRecord) {
             return redirect()->back()->withFragment('document-folder-area')->withErrors(['documents' => 'Folder not found.']);
         }
 
-        $folderPrefix = trim($this->employeeUploadDirectory((int) $applicant->id, $normalizedFolderKey), '/').'/';
+        $childrenByParent = $folders->groupBy('parent_folder_id');
+        $pending = [$folderRecord];
+        $folderIds = [];
+        $folderKeys = [];
+        while ($pending) {
+            $folder = array_pop($pending);
+            if (isset($folderIds[$folder->id])) {
+                continue;
+            }
+            $folderIds[$folder->id] = true;
+            $key = $this->folderKeyFromPath((string) $folder->filepath);
+            if ($key !== '') {
+                $folderKeys[$key] = true;
+            }
+            foreach ($childrenByParent->get($folder->id, []) as $child) {
+                $pending[] = $child;
+            }
+        }
+
+        $employeePrefix = dirname($this->employeeUploadDirectory((int) $applicant->id)).'/';
         $documentsInFolder = ApplicantDocument::query()
             ->where('applicant_id', $applicant->id)
             ->where('type', '!=', self::FOLDER_TYPE)
             ->get()
-            ->filter(function (ApplicantDocument $document) use ($folderPrefix) {
+            ->filter(function (ApplicantDocument $document) use ($employeePrefix, $folderKeys) {
                 $relativePath = trim(str_replace('\\', '/', (string) ($document->filepath ?? '')), '/');
 
-                return str_starts_with($relativePath, $folderPrefix);
+                return str_starts_with($relativePath, $employeePrefix)
+                    && isset($folderKeys[$this->folderKeyFromPath($relativePath)]);
             });
 
         foreach ($documentsInFolder as $document) {
-            $relativePath = ltrim((string) ($document->filepath ?? ''), '/');
-            if ($relativePath !== '' && Storage::disk('public')->exists($relativePath)) {
-                Storage::disk('public')->delete($relativePath);
-            }
-
             $document->delete();
         }
 
-        $folderRecord->delete();
+        $this->ownedFolders((int) $applicant->id)->whereKey(array_keys($folderIds))->delete();
 
-        return redirect()->to(route('employee.employeeDocument').'#document-folder-area')->with(
-            'success',
-            'Folder removed successfully.'.($documentsInFolder->isNotEmpty() ? ' Files inside it were also deleted.' : '')
-        );
+        $tabSession = request()->input('tab_session');
+
+        return redirect()->route('employee.employeeDocument', $tabSession ? ['tab_session' => $tabSession] : [])
+            ->withFragment('document-folder-area')->with('success', 'Folder removed from your document list.');
     }
 
     private function folderOptionsForApplicant(int $applicantId): array

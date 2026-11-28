@@ -12,9 +12,10 @@
         }
     </style>
 </head>
-<body>
-<main class="min-h-screen flex items-center justify-center px-6 py-8">
-    <section class="w-full max-w-md rounded-3xl bg-white p-10 shadow-2xl">
+<body data-nc-grid-region class="relative">
+@include('components.nc-flip-grid')
+<main class="relative z-10 min-h-screen flex items-center justify-center px-6 py-8">
+    <section data-nc-grid-foreground class="w-full max-w-md rounded-3xl bg-white p-10 shadow-2xl">
         <div class="mb-8 flex items-center gap-3">
             <div class="h-12 w-12 overflow-hidden rounded-xl bg-white ring-1 ring-slate-100">
                 <img src="/images/logo.webp" alt="Northeastern College Logo" class="h-full w-full object-contain">

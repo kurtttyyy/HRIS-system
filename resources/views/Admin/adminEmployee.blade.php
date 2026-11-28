@@ -73,11 +73,16 @@
     }
     .employee-profile-modal-scroll {
       flex: 1 1 auto;
+      min-height: 0;
       overflow-y: auto;
       overflow-x: hidden;
-      scrollbar-gutter: stable both-edges;
+      scrollbar-width: thin;
     }
     .employee-profile-tabs {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: #ffffff;
       overflow-x: auto;
       overflow-y: hidden;
       overscroll-behavior-x: contain;
@@ -91,6 +96,32 @@
       flex: 0 0 auto;
       white-space: nowrap;
       scroll-snap-align: start;
+    }
+    .employee-profile-section-card {
+      min-width: 0;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      overflow-wrap: anywhere;
+    }
+    .employee-profile-section-card svg {
+      flex-shrink: 0;
+    }
+    .employee-profile-section-card > div:last-child {
+      margin-bottom: 0;
+    }
+    html[data-theme="dark"] .employee-profile-tabs {
+      background: #111c30;
+    }
+    html[data-theme="dark"] .employee-profile-tabs > button.border-indigo-600 {
+      color: #c7d2fe;
+      border-color: #a5b4fc;
+    }
+    html[data-theme="dark"] .employee-profile-section-card {
+      background: #18253a;
+      border-color: #334155;
+    }
+    html[data-theme="dark"] .employee-profile-section-card :is(.text-indigo-600, .text-purple-600, .text-blue-600) {
+      color: #c7d2fe;
     }
     .employee-page-reveal {
       opacity: 1;
@@ -1473,9 +1504,108 @@
 
           await this.loadDocuments(emp?.id);
         },
+        employeeDocumentMove: null,
+        employeeDocumentDestination: '',
+        employeeDocumentMoveError: '',
+        employeeDocumentMoveStatus: '',
+        movingEmployeeDocument: false,
+        openEmployeeDocumentMove(item, isFolder, csrfToken) {
+          this.employeeDocumentMove = { item, isFolder, csrfToken, employee: this.selectedEmployee };
+          this.employeeDocumentDestination = '';
+          this.employeeDocumentMoveError = '';
+          this.employeeDocumentMoveStatus = '';
+          this.$refs.employeeDocumentMoveDialog.showModal();
+        },
+        employeeDocumentMoveFolders() {
+          const move = this.employeeDocumentMove;
+          if (!move) return [];
+
+          const folders = this.applicantFolders().filter((folder) =>
+            folder.id && Number(folder.applicant_id) === Number(move.item.applicant_id)
+          );
+          const byKey = new Map(folders.map((folder) => [folder.key, folder]));
+          return folders.flatMap((folder) => {
+            const path = [];
+            const visited = new Set();
+            for (let ancestor = folder; ancestor; ancestor = byKey.get(ancestor.parent_key)) {
+              if (visited.has(ancestor.id) || (move.isFolder && ancestor.id === move.item.id)) return [];
+              visited.add(ancestor.id);
+              path.unshift(ancestor.name);
+            }
+            return [{ id: folder.id, path: path.join(' / ') }];
+          }).sort((first, second) => first.path.localeCompare(second.path));
+        },
+        async moveEmployeeDocument() {
+          const move = this.employeeDocumentMove;
+          if (!move || this.movingEmployeeDocument || this.employeeDocumentDestination === '' || this.selectedEmployee !== move.employee) return;
+
+          this.movingEmployeeDocument = true;
+          this.employeeDocumentMoveError = '';
+          try {
+            const url = new URL(`/system/employee/${move.employee.id}/documents/${move.item.id}/move`, window.location.origin);
+            const tabSession = new URLSearchParams(window.location.search).get('tab_session');
+            if (tabSession) url.searchParams.set('tab_session', tabSession);
+
+            const response = await fetch(url, {
+              method: 'PATCH',
+              headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': move.csrfToken },
+              body: JSON.stringify({ destination_id: Number(this.employeeDocumentDestination) || null }),
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(response.status < 500 && payload.message ? payload.message : 'Unable to move this item.');
+            if (this.selectedEmployee === move.employee) {
+              this.applyEmployeeDocuments(payload, this.selectedDocumentFolderKey());
+              this.employeeDocumentMoveStatus = move.isFolder ? 'Folder moved.' : 'File moved.';
+            }
+            this.$refs.employeeDocumentMoveDialog.close();
+          } catch (error) {
+            this.employeeDocumentMoveError = error.message || 'Unable to move this item.';
+          } finally {
+            this.movingEmployeeDocument = false;
+          }
+        },
+        deletingEmployeeDocument: false,
+        employeeDocumentToDelete: null,
+        employeeDocumentDeleteError: '',
+        confirmEmployeeDocumentDeletion(doc, csrfToken) {
+          if (!this.selectedEmployee?.id || this.$refs.employeeDocumentDeleteDialog.open) return;
+
+          this.employeeDocumentToDelete = { doc, csrfToken, employee: this.selectedEmployee };
+          this.employeeDocumentDeleteError = '';
+          this.$refs.employeeDocumentDeleteDialog.showModal();
+        },
+        async deleteEmployeeDocument() {
+          if (!this.employeeDocumentToDelete || this.deletingEmployeeDocument || this.employeeDocumentDeleteError) return;
+          const { doc, csrfToken, employee } = this.employeeDocumentToDelete;
+          if (this.selectedEmployee !== employee) return;
+
+          this.deletingEmployeeDocument = true;
+          try {
+            const url = new URL(`/system/employee/${employee.id}/documents/${doc.id}`, window.location.origin);
+            const tabSession = new URLSearchParams(window.location.search).get('tab_session');
+            if (tabSession) url.searchParams.set('tab_session', tabSession);
+
+            const response = await fetch(url, {
+              method: 'DELETE',
+              headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+            });
+            if (!response.ok) throw new Error('Document deletion failed.');
+
+            const payload = await response.json();
+            this.$refs.employeeDocumentDeleteDialog.close();
+            if (this.selectedEmployee === employee) {
+              this.applyEmployeeDocuments(payload, this.selectedDocumentFolderKey());
+            }
+          } catch (error) {
+            this.employeeDocumentDeleteError = 'Unable to delete the document. Refresh the document list before trying again.';
+          } finally {
+            this.deletingEmployeeDocument = false;
+          }
+        },
         async loadDocuments(userId) {
           if (!userId || !this.selectedEmployee?.applicant?.id) return;
 
+          const employee = this.selectedEmployee;
           try {
             const response = await fetch(`/system/employee/${userId}/documents`, {
               headers: { 'X-Requested-With': 'XMLHttpRequest' },
@@ -1484,20 +1614,26 @@
             if (!response.ok) return;
 
             const payload = await response.json();
-            this.selectedEmployee.applicant.documents = payload.documents ?? [];
-            this.selectedEmployee.applicant.all_documents = payload.all_documents ?? payload.documents ?? [];
-            this.selectedEmployee.applicant.folders = payload.folders ?? [];
-            this.selectedEmployee.applicant.unfiled_count = payload.unfiled_count ?? 0;
-            this.selectedEmployee.applicant.total_documents = payload.total_documents ?? ((payload.all_documents ?? payload.documents ?? []).length);
-            this.selectedEmployee.applicant.selected_folder_key = 'all';
-            this.selectedEmployee.applicant.required_documents = payload.required_documents ?? [];
-            this.selectedEmployee.applicant.required_documents_text = payload.required_documents_text ?? '';
-            this.selectedEmployee.applicant.missing_documents = payload.missing_documents ?? [];
-            this.selectedEmployee.applicant.document_notice = payload.document_notice ?? '';
-            this.selectedEmployee.applicant.comparison = payload.comparison ?? this.selectedEmployee.applicant.comparison ?? { is_rehire: false, changed_fields: [], changed_degree_levels: [] };
+            if (this.selectedEmployee === employee) this.applyEmployeeDocuments(payload);
           } catch (error) {
             console.error('Unable to load employee documents.', error);
           }
+        },
+        applyEmployeeDocuments(payload, folderKey = 'all') {
+          const applicant = this.selectedEmployee.applicant;
+          applicant.documents = payload.documents ?? [];
+          applicant.all_documents = payload.all_documents ?? applicant.documents;
+          applicant.folders = payload.folders ?? [];
+          applicant.unfiled_count = payload.unfiled_count ?? 0;
+          applicant.total_documents = payload.total_documents ?? applicant.all_documents.length;
+          applicant.selected_folder_key = folderKey === 'unfiled' || applicant.folders.some((folder) => folder.key === folderKey)
+            ? folderKey
+            : 'all';
+          applicant.required_documents = payload.required_documents ?? [];
+          applicant.required_documents_text = payload.required_documents_text ?? '';
+          applicant.missing_documents = payload.missing_documents ?? [];
+          applicant.document_notice = payload.document_notice ?? '';
+          applicant.comparison = payload.comparison ?? applicant.comparison ?? { is_rehire: false, changed_fields: [], changed_degree_levels: [] };
         },
         hasApplicantChange(fieldKey) {
           const changedFields = Array.isArray(this.selectedEmployee?.applicant?.comparison?.changed_fields)
@@ -1528,6 +1664,13 @@
           return Array.isArray(this.selectedEmployee?.applicant?.folders)
             ? this.selectedEmployee.applicant.folders
             : [];
+        },
+        applicantChildFolders(folderKey = this.selectedDocumentFolderKey()) {
+          const parentKey = folderKey === 'all' ? null : folderKey;
+          return this.applicantFolders().filter((folder) => (folder.parent_key ?? null) === parentKey);
+        },
+        parentDocumentFolderKey() {
+          return this.applicantFolders().find((folder) => folder.key === this.selectedDocumentFolderKey())?.parent_key ?? 'all';
         },
         applicantAllDocuments() {
           return Array.isArray(this.selectedEmployee?.applicant?.all_documents)
@@ -2114,7 +2257,9 @@
             data_get($emp, 'salary.salary'),
           ])->contains(fn ($value) => $isMissingEmployeeValue($value)) || $employeeHasMissingAddressParts($emp),
         ])->values()
-      ); employeeRecords = @js($employee->values()); employeeById = Object.fromEntries(employeeRecords
+      ); employeeRecords = @js($employee->map(fn ($emp) => array_merge($emp->toArray(), [
+        'initials' => $emp->initials,
+      ]))->values()); employeeById = Object.fromEntries(employeeRecords
         .map((row) => {
           const userId = Number.parseInt((row?.id ?? '').toString(), 10);
           return Number.isFinite(userId) && userId > 0 ? [userId, row] : null;
@@ -3430,7 +3575,7 @@
         </div>
 
         <!-- Tabs -->
-        <div class="employee-profile-tabs flex gap-6 px-6 pt-4 border-b text-sm" aria-label="Employee profile sections">
+        <div class="employee-profile-tabs flex gap-6 border-b border-slate-200 px-6 pt-4 text-sm" aria-label="Employee profile sections">
           <button @click="tab='overview'" :class="tab==='overview' ? 'text-indigo-600 font-semibold border-b-2 border-indigo-600 pb-2' : 'text-gray-500'" class="inline-flex items-center gap-1.5">
             <span>Overview</span>
             <span x-show="tabMissingCount('overview') > 0" class="inline-flex min-w-[1.2rem] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">!</span>
@@ -3463,14 +3608,13 @@
         @include('Admin.PersonalDetail.adminEmployeeDocuments')
         @include('Admin.PersonalDetail.adminServiceRecord')
         @include('Admin.PersonalDetail.adminBioMetric')
-
-
+        </div>
 
         <!-- Footer -->
-        <div class="flex gap-3 p-6 border-t">
+        <div class="flex shrink-0 flex-wrap gap-3 border-t border-slate-200 px-4 py-3 sm:px-6">
           <template x-if="canMarkSelectedEmployeePermanent()">
             <form method="POST" action="{{ route('admin.markEmployeePermanent', ['id' => '__USER_ID__']) }}"
-              class="flex-1"
+              class="flex-1 basis-44"
               x-bind:action="'{{ route('admin.markEmployeePermanent', ['id' => '__USER_ID__']) }}'.replace('__USER_ID__', selectedEmployee?.id ?? '')">
               @csrf
               <input type="hidden" name="tab" x-bind:value="tab">
@@ -3482,13 +3626,13 @@
             </form>
           </template>
           <button
+            type="button"
             @click="prepareGeneralProfileEdit()"
-            class="flex-1 bg-slate-100 py-2 rounded-lg hover:bg-slate-200">
+            class="flex-1 basis-36 rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500">
             Edit Profile
           </button>
         </div>
 
-        </div>
       </div>
     </div>
 
@@ -3509,6 +3653,31 @@
     </div>
 
 
+
+    <dialog
+      x-ref="employeeDocumentDeleteDialog"
+      aria-labelledby="employee-document-delete-title"
+      aria-describedby="employee-document-delete-description"
+      @cancel="if (deletingEmployeeDocument) $event.preventDefault()"
+      @close="employeeDocumentToDelete = null"
+      class="fixed inset-0 m-auto w-11/12 max-w-lg rounded-[5px] border-0 bg-white p-0 text-[#545454] backdrop:bg-black/40"
+    >
+      <form @submit.prevent="deleteEmployeeDocument()" class="px-6 pb-6 pt-10 text-center sm:px-10">
+        <div class="mx-auto flex h-[88px] w-[88px] items-center justify-center rounded-full border-4 border-[#f8bb86] text-[60px] font-normal leading-none text-[#f8bb86]" aria-hidden="true">!</div>
+        <h2 id="employee-document-delete-title" class="mt-9 text-3xl font-semibold leading-tight">Delete document?</h2>
+        <p id="employee-document-delete-description" class="mt-5 break-words text-lg leading-6">
+          This will permanently delete
+          <span x-text="employeeDocumentToDelete?.doc.filename || employeeDocumentToDelete?.doc.type || 'this document'"></span>.
+        </p>
+        <p x-show="employeeDocumentDeleteError" x-text="employeeDocumentDeleteError" role="alert" class="mt-4 text-sm text-rose-700"></p>
+        <div class="mt-8 flex flex-wrap justify-center gap-2.5">
+          <button type="submit" :disabled="deletingEmployeeDocument || employeeDocumentDeleteError" class="rounded bg-[#e11d48] px-[18px] py-2.5 text-base font-semibold text-white hover:bg-rose-700 disabled:opacity-50" x-text="deletingEmployeeDocument ? 'Deleting…' : 'Delete Document'"></button>
+          <button type="button" autofocus :disabled="deletingEmployeeDocument" @click="$refs.employeeDocumentDeleteDialog.close()" class="rounded bg-[#64748b] px-[18px] py-2.5 text-base font-semibold text-white hover:bg-slate-600 disabled:opacity-50">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </dialog>
 
     <!-- ================= PROFILE EDIT ================= -->
     @include('Admin.PersonalDetail.editProfile')

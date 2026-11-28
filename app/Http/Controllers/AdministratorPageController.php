@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Support\ActivityChangeLogger;
 use App\Support\EmployeeAccountStatusManager;
 use App\Support\EmployeePinDocx;
+use App\Support\PermanencyReview;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -409,6 +410,48 @@ class AdministratorPageController extends Controller
         }
         $monthlyEmployeePercentChange = round($monthlyEmployeePercentChange, 1);
 
+        $yearStart = $today->copy()->startOfYear();
+        $resignationDate = 'COALESCE(effective_date, processed_at, submitted_at, created_at)';
+        $activityQueries = [
+            'accounts' => [
+                User::query()->whereRaw("LOWER(TRIM(COALESCE(role, ''))) = ?", ['employee']),
+                'created_at',
+            ],
+            'resignations' => [
+                Resignation::query()->whereRaw("LOWER(TRIM(status)) IN (?, ?)", ['approved', 'completed']),
+                $resignationDate,
+            ],
+            'applications' => [
+                Applicant::query()->submittedApplications()->whereNotNull('open_position_id'),
+                'created_at',
+            ],
+        ];
+
+        $monthlyActivity = [];
+        $dailyActivity = [];
+        foreach ($activityQueries as $series => [$query, $date]) {
+            for ($month = 1; $month <= 12; $month++) {
+                $monthLabel = $yearStart->copy()->addMonths($month - 1)->format('M');
+                $monthlyActivity[$series][$monthLabel] = $month <= $today->month ? 0 : null;
+            }
+
+            $dailyTotals = $query->whereRaw("{$date} BETWEEN ? AND ?", [$yearStart->toDateString(), $currentRangeEnd])
+                ->selectRaw("DATE({$date}) AS activity_date, COUNT(*) AS activity_count")
+                ->groupByRaw("DATE({$date})")
+                ->orderBy('activity_date')
+                ->toBase()
+                ->get();
+
+            foreach ($dailyTotals as $total) {
+                $activityDate = Carbon::parse($total->activity_date);
+                $monthLabel = $activityDate->format('M');
+                $count = (int) $total->activity_count;
+                $monthlyActivity[$series][$monthLabel] += $count;
+                $dailyActivity[$monthLabel][$activityDate->toDateString()][$series] = $count;
+            }
+        }
+        $employeeAccountChartYear = $yearStart->year;
+
         $todayDate = now()->toDateString();
         $approvedLeaveToday = LeaveApplication::query()
             ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = ?", ['approved'])
@@ -465,7 +508,7 @@ class AdministratorPageController extends Controller
             ->get();
 
         $openPositionsCount = OpenPosition::query()->count();
-        $openPositionApplicationsCount = Applicant::query()->count();
+        $openPositionApplicationsCount = Applicant::query()->activeHiringPipeline()->count();
         $pendingEmployeesForNotifications = collect();
 
         [$adminNotificationItems, $adminNotificationStats] = $this->buildAdminNotifications(
@@ -480,6 +523,9 @@ class AdministratorPageController extends Controller
             'departments',
             'totalEmployeeCount',
             'monthlyEmployeePercentChange',
+            'monthlyActivity',
+            'dailyActivity',
+            'employeeAccountChartYear',
             'onLeaveTodayCount',
             'pendingLeaveRequestCount',
             'pendingLeaveRequestsForHome',
@@ -537,7 +583,7 @@ class AdministratorPageController extends Controller
             ->take(6)
             ->get();
 
-        $openPositionApplicationsCount = Applicant::query()->count();
+        $openPositionApplicationsCount = Applicant::query()->activeHiringPipeline()->count();
 
         [$adminNotificationItems, $adminNotificationStats] = $this->buildAdminNotifications(
             $employee,
@@ -602,7 +648,7 @@ class AdministratorPageController extends Controller
             ->take(6)
             ->get();
 
-        $openPositionApplicationsCount = Applicant::query()->count();
+        $openPositionApplicationsCount = Applicant::query()->activeHiringPipeline()->count();
 
         [$adminNotificationItems, $adminNotificationStats] = $this->buildAdminNotifications(
             $employee,
@@ -834,21 +880,20 @@ class AdministratorPageController extends Controller
         $pendingLeaveRequests = collect($pendingLeaveRequests ?? []);
         $pendingResignations = collect($pendingResignations ?? []);
         $appTimezone = config('app.timezone');
+        $today = now()->setTimezone($appTimezone)->startOfDay();
+        $permanencyReview = app(PermanencyReview::class);
         $permanentStatusNotifications = User::query()
             ->with(['employee', 'applicant.position:id,job_type'])
             ->whereRaw("LOWER(TRIM(COALESCE(role, ''))) = ?", ['employee'])
             ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = ?", ['approved'])
             ->get()
-            ->map(function (User $user) use ($appTimezone) {
-                $regularizationDate = $this->resolveEmployeeRegularizationDate($user);
+            ->map(function (User $user) use ($today, $permanencyReview) {
+                $regularizationDate = $permanencyReview->dueDate($user);
                 if (!$regularizationDate) {
                     return null;
                 }
 
-                $today = now()->setTimezone($appTimezone)->startOfDay();
-                $notificationDate = $regularizationDate->copy()->subWeek()->startOfDay();
-
-                $regularizationDay = $regularizationDate->copy()->startOfDay();
+                $notificationDate = $regularizationDate->copy()->subDays(7);
                 if ($today->lt($notificationDate)) {
                     return null;
                 }
@@ -859,28 +904,30 @@ class AdministratorPageController extends Controller
                     $user->last_name ?? null,
                 ])));
 
-                $isOverdue = $today->gt($regularizationDay);
+                $isOverdue = $today->gt($regularizationDate);
+                $employeeId = trim((string) $user->employee?->employee_id);
 
                 return [
+                    'id' => 'regularization-review-'.$user->id.'-'.$regularizationDate->toDateString(),
                     'category' => 'Workforce',
                     'title' => $isOverdue
-                        ? 'Employee regularization is overdue'
-                        : 'Employee regularization due in one week',
-                    'message' => $isOverdue
-                        ? (($fullName !== '' ? $fullName : 'An employee').' should have become permanent on '.$regularizationDate->format('F j, Y').'.')
-                        : (($fullName !== '' ? $fullName : 'An employee').' will become permanent on '.$regularizationDate->format('F j, Y').'.'),
-                    'date' => $regularizationDay,
-                    'href' => route('admin.adminEmployee'),
+                        ? 'Regularization review overdue'
+                        : 'Regularization review needed',
+                    'message' => ($fullName !== '' ? $fullName : 'An employee').' is scheduled for regularization on '
+                        .$regularizationDate->format('F j, Y').'. Review or assign the evaluation before updating their employment status.',
+                    'date' => $regularizationDate,
+                    'href' => $employeeId !== ''
+                        ? route('admin.employeeEvaluation.customize', ['employee_id' => $employeeId])
+                        : route('admin.adminEmployee', ['user_id' => $user->id]),
                     'badge' => $isOverdue ? 'Overdue' : 'Upcoming',
                     'tone' => $isOverdue ? 'rose' : 'sky',
                 ];
             })
             ->filter()
             ->sortByDesc(fn ($item) => optional($item['date'] ?? null)->timestamp ?? 0)
-            ->take(6)
             ->values();
 
-        $latestHiringActivityAt = Applicant::query()
+        $latestHiringActivityAt = Applicant::query()->activeHiringPipeline()
             ->select(['created_at', 'updated_at'])
             ->orderByDesc('updated_at')
             ->orderByDesc('created_at')
@@ -929,7 +976,7 @@ class AdministratorPageController extends Controller
             });
 
         $hiringNotifications = collect();
-        $recentApplications = Applicant::query()
+        $recentApplications = Applicant::query()->submittedApplications()
             ->with('position:id,title')
             ->whereNotNull('open_position_id')
             ->orderByDesc('created_at')
@@ -1021,38 +1068,6 @@ class AdministratorPageController extends Controller
         ];
 
         return [$notificationItems, $notificationStats];
-    }
-
-    private function resolveEmployeeRegularizationDate(User $user): ?Carbon
-    {
-        $employee = $user->employee;
-        if (!$employee) {
-            return null;
-        }
-
-        $classification = Str::lower(trim((string) ($employee->classification ?? '')));
-        if ($classification !== '' && (str_contains($classification, 'permanent') || str_contains($classification, 'regular'))) {
-            return null;
-        }
-
-        $rawJoinDate = $employee->employement_date ?? optional($user->applicant)->date_hired;
-        if (empty($rawJoinDate)) {
-            return null;
-        }
-
-        $jobTypeRaw = $employee->job_type ?: optional(optional($user->applicant)->position)->job_type;
-        $jobType = Str::lower(trim((string) $jobTypeRaw));
-        $isNonTeaching = in_array($jobType, ['non-teaching', 'non teaching', 'nt', 'nonteaching'], true);
-
-        try {
-            $joinDate = Carbon::parse($rawJoinDate)->startOfDay();
-        } catch (\Throwable $exception) {
-            return null;
-        }
-
-        return $isNonTeaching
-            ? $joinDate->copy()->addMonthsNoOverflow(6)
-            : $joinDate->copy()->addYears(3);
     }
 
     public function display_employee(Request $request){
@@ -1173,15 +1188,7 @@ class AdministratorPageController extends Controller
             ->where('type', '!=', '__FOLDER__')
             ->get()
             ->groupBy('applicant_id')
-            ->map(function ($documents) {
-                return $documents
-                    ->map(function ($doc) {
-                        return $this->normalizeDocumentLabel((string) ($doc->type ?: $doc->filename));
-                    })
-                    ->filter()
-                    ->unique()
-                    ->values();
-            });
+            ->map(fn ($documents) => \App\Support\EmployeeDocumentFolder::uploadedRequirementKeys($documents));
 
         $employee->each(function (User $row) {
             $row->setAttribute('leave_summary', $this->buildAdminEmployeeLeaveSummary($row, now()->format('Y-m')));
@@ -1197,13 +1204,7 @@ class AdministratorPageController extends Controller
             $uploadedDocumentTypesNormalized = $uploadedDocumentTypesByApplicant
                 ->get((int) ($row->applicant?->id ?? 0), collect());
 
-            $missingRequiredDocuments = $requiredDocuments
-                ->filter(function ($required) use ($uploadedDocumentTypesNormalized) {
-                    return !$uploadedDocumentTypesNormalized->contains(
-                        $this->normalizeDocumentLabel((string) $required)
-                    );
-                })
-                ->values();
+            $missingRequiredDocuments = \App\Support\EmployeeDocumentFolder::missingRequirements($requiredDocuments, $uploadedDocumentTypesNormalized);
 
             $row->setAttribute('missing_required_documents', $missingRequiredDocuments->all());
             $row->setAttribute('missing_required_documents_count', (int) $missingRequiredDocuments->count());
@@ -2330,7 +2331,19 @@ class AdministratorPageController extends Controller
 
     public function display_employee_import()
     {
-        return view('Admin.adminEmployeeImport');
+        $documentEmployees = User::query()->where('role', 'Employee')
+            ->with(['applicant' => fn ($query) => $query->withCount([
+                'documents' => fn ($documents) => $documents->whereNotIn('type', ['__FOLDER__', '__NOTICE__'])
+                    ->where('type', 'not like', '__REQUIRED__::%'),
+            ])])
+            ->orderBy('last_name')->orderBy('first_name')->get()
+            ->map(fn ($user) => [
+                'id' => $user->id,
+                'name' => trim($user->first_name.' '.$user->middle_name.' '.$user->last_name),
+                'files' => (int) ($user->applicant?->documents_count ?? 0),
+            ]);
+
+        return view('Admin.adminEmployeeImport', compact('documentEmployees'));
     }
 
     public function display_leave(Request $request){
@@ -2784,24 +2797,28 @@ class AdministratorPageController extends Controller
         $monthStart = $monthCursor->copy()->startOfMonth();
         $monthEnd = $monthCursor->copy()->endOfMonth();
 
-        $reportEmployees = User::query()
+        $employeeAccounts = User::query()
             ->with(['employee', 'applicant.position'])
             ->whereRaw("LOWER(TRIM(COALESCE(role, ''))) = ?", ['employee'])
-            ->get()
+            ->get();
+
+        $reportEmployees = $employeeAccounts
             ->filter(fn ($user) => \App\Support\ReportPeriod::employeeJoinedIn($user, $monthStart, $monthEnd))
             ->values();
 
         $totalEmployees = $reportEmployees->count();
-        $accountStatusCounts = $reportEmployees->countBy(function ($user) {
+        $accountsByStatus = $employeeAccounts->groupBy(function ($user) {
             if (strcasecmp(trim((string) $user->status), 'Not Approved') === 0) {
                 return 'inactive';
             }
 
-            return strtolower(trim((string) ($user->account_status ?: 'Active')));
+            return strtolower(trim((string) $user->account_status) ?: 'Active');
         });
+        $accountStatusCounts = $accountsByStatus->map(fn ($accounts) => $accounts->count());
+        $activeEmployees = $accountsByStatus->get('active', collect());
+        $activeEmployeeCount = $activeEmployees->count();
 
-
-        $departmentCounts = $reportEmployees
+        $departmentCounts = $activeEmployees
             ->groupBy(function ($user) {
                 $department = trim((string) ($user->department ?? ''));
                 if ($department === '') {
@@ -2844,18 +2861,18 @@ class AdministratorPageController extends Controller
             ->sortDesc();
 
         $genderCounts = [
-            'male' => $reportEmployees
+            'male' => $activeEmployees
                 ->filter(fn ($user) => \App\Support\EmployeeReportClassification::gender($user) === 'male')
                 ->count(),
-            'female' => $reportEmployees
+            'female' => $activeEmployees
                 ->filter(fn ($user) => \App\Support\EmployeeReportClassification::gender($user) === 'female')
                 ->count(),
         ];
         // Keep every employee in the summary, including incomplete demographic records.
-        $ageAsOf = $monthEnd->copy()->startOfDay();
+        $ageAsOf = now()->startOfDay();
         $ageGenderRows = collect(['Below 15', '15–17', '18–24', '25–59', '60–65', '66+', 'Not recorded'])
             ->mapWithKeys(fn ($label) => [$label => ['male' => 0, 'female' => 0, 'unspecified' => 0, 'total' => 0]]);
-        foreach ($reportEmployees as $user) {
+        foreach ($activeEmployees as $user) {
             $ageGroup = 'Not recorded';
             $birthday = $user->employee?->getRawOriginal('birthday') ?: $user->applicant?->getRawOriginal('date_of_birth');
             if ($birthday) {
@@ -2904,25 +2921,21 @@ class AdministratorPageController extends Controller
             })->count(),
         ];
 
-        $joinYearCounts = $reportEmployees
-            ->map(function ($user) {
-                $joinDate = $user->employee?->employement_date;
-                if (empty($joinDate)) {
-                    return null;
-                }
-
-                try {
-                    return Carbon::parse($joinDate)->format('Y');
-                } catch (\Throwable $e) {
-                    return null;
-                }
-            })
+        $recordedJoinYearCounts = $employeeAccounts
+            ->map(fn ($user) => \App\Support\ReportPeriod::employeeJoinDate($user)?->format('Y'))
             ->filter()
-            ->countBy()
-            ->sortKeys();
-        $joinYearRange = collect(range($monthCursor->year - 11, $monthCursor->year));
+            ->countBy();
+        $firstJoinYear = $monthCursor->year - 11;
+        $lastJoinYear = $monthCursor->year;
+        $joinYearRange = collect(range($firstJoinYear, $lastJoinYear));
         $joinYearCounts = $joinYearRange
-            ->mapWithKeys(fn ($year) => [(string) $year => (int) ($joinYearCounts->get((string) $year, 0))]);
+            ->mapWithKeys(fn ($year) => [$year => $recordedJoinYearCounts->get($year, 0)]);
+        $joinYearCoverage = [
+            "Before {$firstJoinYear}" => $recordedJoinYearCounts->filter(fn ($count, $year) => $year < $firstJoinYear)->sum(),
+            "After {$lastJoinYear}" => $recordedJoinYearCounts->filter(fn ($count, $year) => $year > $lastJoinYear)->sum(),
+            'No usable joining date' => $employeeAccounts->count() - $recordedJoinYearCounts->sum(),
+        ];
+        $joinYearEmployeeTotal = $employeeAccounts->count();
 
         $attendanceTotal = 0;
         $attendanceAbsent = 0;
@@ -2986,6 +2999,7 @@ class AdministratorPageController extends Controller
         return view('Admin.adminReports', compact(
             'selectedMonth',
             'totalEmployees',
+            'activeEmployeeCount',
             'accountStatusCounts',
             'departmentCounts',
             'jobTypeCounts',
@@ -2995,6 +3009,8 @@ class AdministratorPageController extends Controller
             'ageGenderTotals',
             'roleGroupCounts',
             'joinYearCounts',
+            'joinYearCoverage',
+            'joinYearEmployeeTotal',
             'attendanceTotal',
             'attendancePresent',
             'attendanceAbsent',
@@ -3555,18 +3571,7 @@ class AdministratorPageController extends Controller
             ->last();
         $completedInterviewTypes = $interviews
             ->filter(function ($interview) {
-                if ($interview->ended_at) {
-                    return true;
-                }
-
-                if (!$interview->date || !$interview->time) {
-                    return false;
-                }
-
-                $start = Carbon::parse($interview->date->toDateString().' '.$interview->time);
-                $end = (clone $start)->addMinutes($this->durationToMinutes($interview->duration));
-
-                return now()->gte($end);
+                return (bool) $interview->ended_at;
             })
             ->map(fn ($interview) => strtolower(trim((string) $interview->interview_type)))
             ->unique()
@@ -3665,7 +3670,7 @@ class AdministratorPageController extends Controller
                     $start = Carbon::parse(optional($interview->date)->toDateString().' '.$interview->time);
                     $end = (clone $start)->addMinutes($this->durationToMinutes($interview->duration));
 
-                    $isFinished = $interview->ended_at || now()->gte($end);
+                    $isFinished = (bool) $interview->ended_at;
 
                     return [
                         'id' => $interview->id,
@@ -3678,7 +3683,7 @@ class AdministratorPageController extends Controller
                         'url' => $interview->url,
                         'notes' => $interview->notes,
                         'starts_at' => $start->toIso8601String(),
-                        'ends_at' => $end->toIso8601String(),
+                        'ends_at' => optional($interview->ended_at)->toIso8601String(),
                         'ended_at' => optional($interview->ended_at)->toIso8601String(),
                         'is_finished' => (bool) $isFinished,
                     ];
@@ -3729,62 +3734,11 @@ class AdministratorPageController extends Controller
 
         // Show all scheduled interviews in the list; card state is handled in the view.
         $interview = $allInterviews->values();
-        $upcomingInterviews = $allInterviews
-            ->filter(function ($item) {
-                if ($item->ended_at) {
-                    return false;
-                }
-
-                $start = \Carbon\Carbon::parse($item->date->format('Y-m-d').' '.$item->time);
-                $end = (clone $start)->addMinutes($this->durationToMinutes($item->duration));
-                return now()->lt($end);
-            })
-            ->values();
-        $completedInterviews = $allInterviews
-            ->filter(function ($item) {
-                if ($item->ended_at) {
-                    return true;
-                }
-
-                $start = \Carbon\Carbon::parse($item->date->format('Y-m-d').' '.$item->time);
-                $end = (clone $start)->addMinutes($this->durationToMinutes($item->duration));
-                return now()->gte($end);
-            })
-            ->values();
-
-        $count_daily = $allInterviews
-            ->filter(function ($item) {
-                if ($item->ended_at) {
-                    return $item->ended_at->isToday();
-                }
-
-                $start = \Carbon\Carbon::parse($item->date->format('Y-m-d').' '.$item->time);
-                $end = (clone $start)->addMinutes($this->durationToMinutes($item->duration));
-                return $end->isToday() && now()->gte($end);
-            })
-            ->count();
-        $count_month = $allInterviews
-            ->filter(function ($item) {
-                if ($item->ended_at) {
-                    return $item->ended_at->isCurrentMonth() && $item->ended_at->isCurrentYear();
-                }
-
-                $start = \Carbon\Carbon::parse($item->date->format('Y-m-d').' '.$item->time);
-                $end = (clone $start)->addMinutes($this->durationToMinutes($item->duration));
-                return $end->isCurrentMonth() && $end->isCurrentYear() && now()->gte($end);
-            })
-            ->count();
-        $count_year = $allInterviews
-            ->filter(function ($item) {
-                if ($item->ended_at) {
-                    return $item->ended_at->isCurrentYear();
-                }
-
-                $start = \Carbon\Carbon::parse($item->date->format('Y-m-d').' '.$item->time);
-                $end = (clone $start)->addMinutes($this->durationToMinutes($item->duration));
-                return $end->isCurrentYear() && now()->gte($end);
-            })
-            ->count();
+        $upcomingInterviews = $allInterviews->filter(fn ($item) => !$item->ended_at)->values();
+        $completedInterviews = $allInterviews->filter(fn ($item) => (bool) $item->ended_at)->values();
+        $count_daily = $completedInterviews->filter(fn ($item) => $item->ended_at->isToday())->count();
+        $count_month = $completedInterviews->filter(fn ($item) => $item->ended_at->isCurrentMonth() && $item->ended_at->isCurrentYear())->count();
+        $count_year = $completedInterviews->filter(fn ($item) => $item->ended_at->isCurrentYear())->count();
         $count_upcoming = $allInterviews
             ->filter(function ($item) {
                 $start = \Carbon\Carbon::parse($item->date->format('Y-m-d').' '.$item->time);
@@ -3826,13 +3780,7 @@ class AdministratorPageController extends Controller
 
         $completedLatestInterviews = $latestByApplicant
             ->filter(function ($item) {
-                if ($item->ended_at) {
-                    return true;
-                }
-
-                $start = Carbon::parse($item->date->format('Y-m-d').' '.$item->time);
-                $end = (clone $start)->addMinutes($this->durationToMinutes($item->duration));
-                return now()->gte($end);
+                return (bool) $item->ended_at;
             });
 
         if ($completedLatestInterviews->isEmpty()) {
@@ -3883,18 +3831,7 @@ class AdministratorPageController extends Controller
 
     private function interviewIsFinishedForDisplay(Interviewer $interview): bool
     {
-        if ($interview->ended_at) {
-            return true;
-        }
-
-        if (!$interview->date || !$interview->time) {
-            return false;
-        }
-
-        $start = Carbon::parse($interview->date->toDateString().' '.$interview->time);
-        $end = (clone $start)->addMinutes($this->durationToMinutes($interview->duration));
-
-        return now()->gte($end);
+        return (bool) $interview->ended_at;
     }
 
     public function display_interview_ID($id){
@@ -3974,6 +3911,7 @@ class AdministratorPageController extends Controller
                     'mime_type',
                     'size',
                     'created_at',
+                    'parent_folder_id',
                 ])
                 ->where('type', 'not like', $requiredPrefix.'%')
                 ->where('type', '!=', $noticeType)
@@ -3996,6 +3934,7 @@ class AdministratorPageController extends Controller
                         'mime_type',
                         'size',
                         'created_at',
+                        'parent_folder_id',
                     ])
                     ->where('type', 'not like', $requiredPrefix.'%')
                     ->where('type', '!=', $noticeType)
@@ -4008,34 +3947,41 @@ class AdministratorPageController extends Controller
             ->concat($currentApplicant?->documents?->values() ?? collect())
             ->concat($previousApplicant?->documents?->values() ?? collect())
             ->values();
-        $folders = $storedItems
+        $folderRecords = $storedItems
             ->filter(fn (ApplicantDocument $document) => $this->isFolderDocumentRecord($document))
-            ->map(function (ApplicantDocument $document) use ($storedItems) {
-                $folderKey = $this->folderKeyFromFolderRecord($document);
-
-                return [
-                    'key' => $folderKey,
-                    'name' => trim((string) $document->filename),
-                    'count' => $storedItems
-                        ->reject(fn (ApplicantDocument $item) => $this->isFolderDocumentRecord($item))
-                        ->filter(fn (ApplicantDocument $item) => $this->folderKeyFromFileRecord($item) === $folderKey)
-                        ->count(),
-                ];
-            })
-            ->filter(fn (array $folder) => $folder['key'] !== '')
-            ->sortBy('name')
+            ->keyBy('id');
+        $allDocuments = $storedItems->reject(fn (ApplicantDocument $document) => $this->isFolderDocumentRecord($document))
+            ->sortByDesc(fn (ApplicantDocument $document) => $document->created_at?->timestamp ?? 0)
             ->values();
+        $fileCounts = $allDocuments->countBy(fn (ApplicantDocument $document) => $this->folderKeyFromFileRecord($document));
+        $folders = $folderRecords->map(function (ApplicantDocument $document) use ($folderRecords, $fileCounts) {
+            $key = $this->folderKeyFromFolderRecord($document);
+            $parent = $folderRecords->get($document->parent_folder_id);
+            $parentKey = $parent && $parent->applicant_id === $document->applicant_id
+                ? $this->folderKeyFromFolderRecord($parent)
+                : '';
 
-        $allDocuments = $storedItems
-            ->reject(fn (ApplicantDocument $document) => $this->isFolderDocumentRecord($document))
-            ->sortByDesc(function (ApplicantDocument $document) {
-                return optional($document->created_at)->timestamp ?? 0;
-            })
-            ->values();
+            return [
+                'id' => $document->id,
+                'applicant_id' => $document->applicant_id,
+                'key' => $key,
+                'name' => trim((string) $document->filename),
+                'parent_key' => $parentKey !== '' && $parentKey !== $key ? $parentKey : null,
+                'count' => $fileCounts->get($key, 0),
+            ];
+        })->filter(fn (array $folder) => $folder['key'] !== '')->unique('key')->keyBy('key');
+
+        // Imported category files may have a folder path without a stored folder record.
+        foreach (\App\Support\EmployeeDocumentFolder::CATEGORIES as $number => $label) {
+            $key = sprintf('required-%02d', $number);
+            if (!$folders->has($key) && $fileCounts->has($key)) {
+                $folders->put($key, ['key' => $key, 'name' => "$number $label", 'parent_key' => null, 'count' => $fileCounts->get($key)]);
+            }
+        }
+
+        $folders = $folders->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
         $documents = $allDocuments;
-        $unfiledCount = $allDocuments
-            ->filter(fn (ApplicantDocument $document) => $this->folderKeyFromFileRecord($document) === '')
-            ->count();
+        $unfiledCount = $fileCounts->get('', 0);
         $applicantId = (int) ($currentApplicant?->id ?? 0);
         $requiredConfig = $this->getRequiredDocumentConfigForApplicant($applicantId);
         $requiredDocuments = collect($requiredConfig['required_documents'] ?? [])
@@ -4044,22 +3990,10 @@ class AdministratorPageController extends Controller
             ->values()
             ->all();
 
-        $uploadedDocumentTypesNormalized = $documents
-            ->map(function ($doc) {
-                return $this->normalizeDocumentLabel((string) ($doc->type ?: $doc->filename));
-            })
-            ->filter()
-            ->unique()
-            ->values();
-
-        $missingDocuments = collect($requiredDocuments)
-            ->filter(function ($required) use ($uploadedDocumentTypesNormalized) {
-                return !$uploadedDocumentTypesNormalized->contains(
-                    $this->normalizeDocumentLabel((string) $required)
-                );
-            })
-            ->values()
-            ->all();
+        $missingDocuments = \App\Support\EmployeeDocumentFolder::missingRequirements(
+            $requiredDocuments,
+            \App\Support\EmployeeDocumentFolder::uploadedRequirementKeys($documents)
+        )->all();
 
         $documents = $this->decorateApplicantDocumentsForHistory($documents, $currentApplicant, $previousApplicant, $comparison);
         $allDocuments = $this->decorateApplicantDocumentsForHistory($allDocuments, $currentApplicant, $previousApplicant, $comparison);
@@ -4232,6 +4166,99 @@ class AdministratorPageController extends Controller
         return response($mhtml)
             ->header('Content-Type', 'application/msword')
             ->header('Content-Disposition', 'attachment; filename="'.$filename.'"');
+    }
+
+    private function manageableEmployeeDocumentApplicantIds(Request $request, int $employeeId): array
+    {
+        $admin = $request->user();
+        abort_unless($admin && in_array(strtolower(trim((string) $admin->role)), ['admin', 'administrator'], true)
+            && $admin->hasAdminPermission('employees'), 403);
+
+        $employee = User::with('applicant')->where('role', 'Employee')->findOrFail($employeeId);
+        $applicant = $employee->applicant;
+        $comparison = $this->buildApplicantComparisonMeta($applicant);
+        return array_filter([(int) $applicant?->id, (int) ($comparison['previous_applicant_id'] ?? 0)]);
+    }
+
+    public function move_employee_document(Request $request, int $employeeId, ApplicantDocument $document)
+    {
+        $applicantIds = $this->manageableEmployeeDocumentApplicantIds($request, $employeeId);
+        $applicantId = (int) $document->applicant_id;
+        abort_unless(in_array($applicantId, $applicantIds, true), 404);
+        $data = $request->validate(['destination_id' => 'present|nullable|integer|min:1']);
+        $destinationId = isset($data['destination_id']) ? (int) $data['destination_id'] : null;
+        $disk = Storage::disk('public');
+        $newPath = null;
+
+        try {
+            $oldPath = DB::transaction(function () use ($applicantId, $document, $destinationId, $disk, &$newPath) {
+                Applicant::query()->lockForUpdate()->findOrFail($applicantId);
+                $source = ApplicantDocument::where('applicant_id', $applicantId)->lockForUpdate()->findOrFail($document->id);
+                $type = trim((string) $source->type);
+                abort_if($type === '__NOTICE__' || str_starts_with($type, '__REQUIRED__::'), 404);
+
+                $folders = ApplicantDocument::where('applicant_id', $applicantId)
+                    ->where('type', '__FOLDER__')->get()->keyBy('id');
+                $destination = $folders->get($destinationId);
+                abort_if($destinationId !== null && !$destination, 422, 'Choose a folder from the same employee record.');
+
+                if ($this->isFolderDocumentRecord($source)) {
+                    $visited = [$source->id => true];
+                    for ($ancestorId = $destinationId; $ancestorId !== null; $ancestorId = $ancestor->parent_folder_id) {
+                        $ancestor = $folders->get($ancestorId);
+                        abort_if(!$ancestor || isset($visited[$ancestorId]), 422, 'Choose a destination outside this folder and its subfolders.');
+                        $visited[$ancestorId] = true;
+                    }
+                    $source->update(['parent_folder_id' => $destinationId]);
+                    return null;
+                }
+
+                $folderKey = $destination ? $this->folderKeyFromFolderRecord($destination) : 'unfiled';
+                abort_unless(preg_match('/^[a-z0-9][a-z0-9-]*$/i', $folderKey), 422, 'The destination folder is invalid.');
+                if ($this->folderKeyFromFileRecord($source) === ($destination ? $folderKey : '')) {
+                    return null;
+                }
+
+                $path = trim(str_replace('\\', '/', (string) $source->filepath), '/');
+                abort_unless($path !== '' && $disk->exists($path), 404, 'File not found in storage.');
+                $directory = "uploads/applicant-documents/$applicantId/$folderKey";
+                $filename = basename($path);
+                $newPath = "$directory/$filename";
+                if ($disk->exists($newPath)) {
+                    $newPath = $directory.'/'.Str::uuid().'_'.$filename;
+                }
+                abort_unless($disk->copy($path, $newPath), 500, 'Unable to move the file in storage.');
+                $source->update(['filepath' => $newPath]);
+
+                return $path;
+            });
+        } catch (\Throwable $exception) {
+            if ($newPath !== null) {
+                rescue(fn () => $disk->delete($newPath));
+            }
+            throw $exception;
+        }
+
+        if ($oldPath !== null && !ApplicantDocument::withTrashed()->where('filepath', $oldPath)->exists()) {
+            rescue(fn () => $disk->delete($oldPath));
+        }
+
+        return $this->employee_documents($employeeId);
+    }
+
+    public function delete_employee_document(Request $request, int $employeeId, ApplicantDocument $document)
+    {
+        $applicantIds = $this->manageableEmployeeDocumentApplicantIds($request, $employeeId);
+        $type = trim((string) $document->type);
+
+        abort_unless(in_array((int) $document->applicant_id, $applicantIds, true)
+            && !$this->isFolderDocumentRecord($document)
+            && $type !== '__NOTICE__'
+            && !str_starts_with($type, '__REQUIRED__::'), 404);
+
+        $document->delete();
+
+        return $this->employee_documents($employeeId);
     }
 
     public function download_employee_document(int $id)

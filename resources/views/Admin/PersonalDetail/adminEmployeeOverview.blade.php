@@ -2,14 +2,14 @@
 <div
   x-show="tab === 'overview'"
   x-transition
-  class="w-full grid grid-cols-1 md:grid-cols-2 gap-6 p-6"
+  class="grid w-full grid-cols-1 gap-4 p-4 sm:p-6 md:grid-cols-2"
 >
   <!-- Contact Information -->
-  <div class="bg-slate-50 p-4 rounded-xl text-sm">
-    <h2 class="font-semibold mb-5">Contact Information</h2>
+  <div class="employee-profile-section-card rounded-2xl p-4 text-sm sm:p-5">
+    <h2 class="mb-4 text-base font-semibold">Contact Information</h2>
 
     <!-- Email -->
-    <div class="flex items-start gap-3 mb-5">
+    <div class="mb-4 flex items-start gap-3">
       <a
         :href="selectedEmployee?.email ? `mailto:${selectedEmployee.email}` : null"
         class="text-gray-400 hover:text-gray-600 mt-0.5"
@@ -45,12 +45,12 @@
           x-show="!selectedEmployee?.email"
           x-html="'No information <span class=&quot;inline-flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-xs font-black text-white shadow-sm&quot; aria-hidden=&quot;true&quot;>!</span>'"
           class="inline-flex items-center gap-1.5 font-medium text-rose-500"
-        >Ã¢â‚¬â€</span>
+        >—</span>
       </div>
     </div>
 
     <!-- Phone -->
-    <div class="flex items-start gap-3 mb-5">
+    <div class="mb-4 flex items-start gap-3">
       <svg
         class="w-5 h-5 text-gray-400 mt-0.5"
         fill="none"
@@ -71,13 +71,13 @@
         </span>
         <span
           class="text-gray-700"
-          x-text="selectedEmployee?.applicant?.phone ?? selectedEmployee?.employee?.contact_number ?? 'Ã¢â‚¬â€'"
+          x-text="selectedEmployee?.applicant?.phone ?? selectedEmployee?.employee?.contact_number ?? '—'"
         ></span>
       </div>
     </div>
 
     <!-- Location -->
-    <div class="flex items-start gap-3 mb-5">
+    <div class="mb-4 flex items-start gap-3">
       <svg
         class="w-5 h-5 text-gray-400 mt-0.5"
         fill="none"
@@ -99,13 +99,13 @@
         </span>
         <span
           class="text-gray-700"
-          x-text="selectedEmployee?.applicant?.address ?? selectedEmployee?.employee?.address ?? 'Ã¢â‚¬â€'"
+          x-text="selectedEmployee?.applicant?.address ?? selectedEmployee?.employee?.address ?? '—'"
         ></span>
       </div>
     </div>
 
     <!-- Age -->
-    <div class="flex items-start gap-3 mb-5">
+    <div class="mb-4 flex items-start gap-3">
       <svg
         class="w-5 h-5 text-gray-400 mt-0.5"
         fill="none"
@@ -158,11 +158,11 @@
 
 
   <!-- Employment Details -->
-  <div class="bg-slate-50 p-4 rounded-xl text-sm">
-    <h2 class="font-semibold mb-5">Employment Details</h2>
+  <div class="employee-profile-section-card rounded-2xl p-4 text-sm sm:p-5">
+    <h2 class="mb-4 text-base font-semibold">Employment Details</h2>
 
     <!-- Employee ID -->
-    <div class="flex items-start gap-3 mb-5">
+    <div class="mb-4 flex items-start gap-3">
       <svg
         class="w-5 h-5 text-gray-400 mt-0.5"
         fill="none"
@@ -187,12 +187,12 @@
           Employee ID
         </span>
         <span class="text-gray-700"
-            x-text="selectedEmployee?.employee.employee_id ?? 'Ã¢â‚¬â€'"
+            x-text="selectedEmployee?.employee?.employee_id ?? '—'"
         ></span>
       </div>
     </div>
 
-    <div x-show="selectedEmployee?.temporary_pin" class="flex items-start gap-3 mb-5">
+    <div x-show="selectedEmployee?.temporary_pin" class="mb-4 flex items-start gap-3">
       <div class="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-xs font-black text-amber-700">#</div>
       <div>
         <span class="block font-semibold text-xs uppercase text-gray-400">Temporary PIN</span>
@@ -201,7 +201,7 @@
     </div>
 
     <!-- Join Date -->
-    <div class="flex items-start gap-3 mb-5">
+    <div class="mb-4 flex items-start gap-3">
       <svg
         class="w-5 h-5 text-gray-400 mt-0.5"
         fill="none"
@@ -224,7 +224,7 @@
             if (formatted) return formatted;
 
             const raw = selectedEmployee?.employee?.employement_date;
-            if (!raw) return 'Ã¢â‚¬â€';
+            if (!raw) return '—';
 
             const parsed = new Date(raw);
             return Number.isNaN(parsed.getTime())
@@ -237,7 +237,7 @@
 
 
     <!-- Position -->
-    <div class="flex items-start gap-3 mb-5">
+    <div class="mb-4 flex items-start gap-3">
       <svg
         class="w-5 h-5 text-gray-400 mt-0.5"
         fill="none"
@@ -263,12 +263,12 @@
         </span>
         <span
           class="text-gray-700"
-          x-text="selectedEmployee?.job_role ?? selectedEmployee?.employee?.position ?? selectedEmployee?.applicant?.position?.title ?? 'Ã¢â‚¬â€'"
+          x-text="selectedEmployee?.job_role ?? selectedEmployee?.employee?.position ?? selectedEmployee?.applicant?.position?.title ?? '—'"
         ></span>
       </div>
     </div>
     <!-- Department -->
-    <div class="flex items-start gap-3 mb-5">
+    <div class="mb-4 flex items-start gap-3">
       <svg
         class="w-5 h-5 text-gray-400 mt-0.5"
         fill="none"
@@ -295,7 +295,7 @@
     </div>
 
     <!-- Classification -->
-    <div class="flex items-start gap-3 mb-5">
+    <div class="mb-4 flex items-start gap-3">
       <svg
         class="w-5 h-5 text-gray-400 mt-0.5"
         fill="none"
@@ -321,7 +321,7 @@
       </div>
     </div>
     <!-- Contract Type -->
-    <div class="flex items-start gap-3 mb-5">
+    <div class="mb-4 flex items-start gap-3">
       <svg
         class="w-5 h-5 text-gray-400 mt-0.5"
         fill="none"
@@ -348,18 +348,20 @@
     </div>
   </div>
   <!-- Skills -->
-<div class="bg-slate-50 p-4 rounded-xl text-sm">
-  <h3 class="font-semibold mb-5">Skills</h3>
-  <div class="flex flex-wrap gap-2">
-    <template x-for="skill in (selectedEmployee?.applicant?.position?.skills ?? '').split(',')" :key="skill">
-      <span class="px-3 py-1 text-xs bg-indigo-100 text-indigo-700 rounded-full" x-text="skill.trim()"></span>
-    </template>
-  </div>
-</div>
+  <section class="employee-profile-section-card rounded-2xl p-4 text-sm sm:p-5"
+           x-data="{ get skills() { return [...new Set(String(selectedEmployee?.applicant?.position?.skills ?? '').split(',').map(skill => skill.trim()).filter(Boolean))] } }">
+    <h3 class="mb-4 text-base font-semibold">Skills</h3>
+    <div x-show="skills.length > 0" class="flex flex-wrap gap-2">
+      <template x-for="skill in skills" :key="skill">
+        <span class="rounded-full bg-indigo-100 px-3 py-1 text-xs font-medium text-indigo-800" x-text="skill"></span>
+      </template>
+    </div>
+    <p x-show="skills.length === 0" class="text-slate-500">No skills listed.</p>
+  </section>
 
   <!-- Subject Loads -->
-  <div class="bg-slate-50 p-4 rounded-xl text-sm">
-    <h3 class="font-semibold mb-5">Subjects and Units</h3>
+  <div class="employee-profile-section-card rounded-2xl p-4 text-sm sm:p-5">
+    <h3 class="mb-4 text-base font-semibold">Subjects and Units</h3>
 
     <div
       x-show="Array.isArray(selectedEmployee?.subject_loads) && selectedEmployee.subject_loads.length"
@@ -399,8 +401,8 @@
 
 
   <!-- Recent Activity -->
-  <div class="bg-slate-50 p-4 rounded-xl text-sm">
-    <h3 class="font-semibold mb-5">Recent Activity</h3>
+  <div class="employee-profile-section-card md:col-span-2 rounded-2xl p-4 text-sm sm:p-5">
+    <h3 class="mb-4 text-base font-semibold">Recent Activity</h3>
 
     <ul class="space-y-3">
       <li class="flex items-start gap-3">

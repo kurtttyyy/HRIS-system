@@ -3,11 +3,12 @@
 namespace App\Support;
 
 use App\Models\PayslipRecord;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
 class PayslipCoverage
 {
-    public function countEmployees(Collection $employees, ?\Illuminate\Support\Carbon $start = null, ?\Illuminate\Support\Carbon $end = null): int
+    public function countEmployees(Collection $employees, ?Carbon $start = null, ?Carbon $end = null): int
     {
         $userIds = PayslipRecord::query()
             ->when($start && $end, fn ($query) => $query->whereBetween('created_at', [$start, $end]))

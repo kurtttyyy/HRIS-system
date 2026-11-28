@@ -155,12 +155,14 @@
 
 <div
     data-auth-root
+    data-nc-grid-region
     data-login-url="{{ route('login_display') }}"
     data-register-url="{{ route('register') }}"
     data-tab-session="{{ $tabSession }}"
-    class="auth-stage min-h-screen flex items-center justify-center bg-gradient-to-br from-green-900 via-green-700 to-green-500 px-6 py-8 {{ $isRegister ? 'is-register' : '' }}"
+    class="auth-stage relative min-h-screen flex items-center justify-center bg-gradient-to-br from-green-900 via-green-700 to-green-500 px-6 py-8 {{ $isRegister ? 'is-register' : '' }}"
 >
-    <div class="auth-grid w-full max-w-6xl">
+    @include('components.nc-flip-grid')
+    <div data-nc-grid-foreground class="auth-grid z-10 w-full max-w-6xl">
         <section class="auth-card auth-showcase-card rounded-3xl bg-white/95 p-10 shadow-2xl flex flex-col justify-between">
             <div>
                 <div class="flex items-center gap-3 mb-10">

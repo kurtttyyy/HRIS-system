@@ -1,14 +1,14 @@
-<header class="employee-profile-header sticky top-0 z-40 border-b border-slate-200/80 bg-white/80 px-4 py-4 backdrop-blur-xl md:px-8 md:py-5">
-    <div class="employee-profile-header__inner flex items-center justify-between gap-4 rounded-[1.75rem] border border-sky-100 bg-gradient-to-r from-white via-sky-50 to-white px-5 py-5 shadow-sm">
+<header class="employee-profile-header sticky top-0 z-40 px-4 py-4 backdrop-blur-xl md:px-8 md:py-5">
+    <div class="employee-profile-header__inner flex items-center justify-between gap-4 rounded-[1.5rem] border border-white/10 px-5 py-4 text-white shadow-sm">
         <div class="employee-profile-header__copy">
-            <p class="text-xs font-semibold uppercase tracking-[0.22em] text-sky-700">Profile Workspace</p>
-            <h2 class="mt-2 text-3xl font-black tracking-tight text-slate-900">My Profile</h2>
-            <p class="mt-1 text-sm text-slate-500">View and manage your personal information</p>
+            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-100">Profile Workspace</p>
+            <h2 class="mt-1 text-2xl font-bold tracking-tight">My Profile</h2>
+            <p class="mt-1 text-sm text-slate-200">View your details and update your profile photo.</p>
         </div>
 
         <div class="employee-profile-header__actions flex items-center gap-2">
             @include('components.themeToggle')
-            <a href="{{ route('employee.employeeNotifications') }}" class="relative cursor-pointer rounded-2xl border border-sky-100 bg-white p-3.5 text-sky-700 transition hover:bg-sky-50" aria-label="Open notifications">
+            <a href="{{ route('employee.employeeNotifications') }}" class="relative flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition hover:bg-white/20" aria-label="Open notifications">
                 <span data-employee-notification-badge data-fallback-count="0" class="hidden pointer-events-none absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-xs font-bold text-white">
                     0
                 </span>
@@ -16,7 +16,7 @@
             </a>
 
             <div class="relative group">
-                <button class="flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-100 bg-white text-sky-700 transition hover:bg-sky-50">
+                <button type="button" aria-label="Account options" class="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition hover:bg-white/20">
                     <i class="fa fa-user text-lg"></i>
                 </button>
 
@@ -42,12 +42,23 @@
     </div>
 </header>
 <style>
+    .employee-profile-header__inner {
+        background: linear-gradient(115deg, #263643, #30534c);
+    }
+    html[data-theme="dark"] .employee-profile-header__inner {
+        background: linear-gradient(115deg, #17242d, #203d38);
+    }
+    html[data-theme="dark"] main .employee-profile-header .employee-profile-header__actions > a,
+    html[data-theme="dark"] main .employee-profile-header .employee-profile-header__actions > .group > button {
+        background-color: #29423f !important;
+    }
+
     @media (max-width: 767px) {
         .employee-profile-header {
             position: relative;
             padding: .7rem .75rem .25rem 4.5rem;
             border-bottom: 0;
-            background: #f6f8fb;
+            background: transparent;
             backdrop-filter: none;
         }
 
@@ -57,7 +68,6 @@
             gap: .65rem;
             border: 0;
             border-radius: .95rem;
-            background: #fff;
             box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 24px rgba(15, 23, 42, .04);
         }
 
@@ -103,12 +113,6 @@
             border-radius: .75rem;
         }
 
-        html[data-theme="dark"] .employee-profile-header { background: #090d14; }
-        html[data-theme="dark"] .employee-profile-header__inner {
-            background: #111827;
-            box-shadow: none;
-        }
-        html[data-theme="dark"] .employee-profile-header__copy h2 { color: #f8fafc; }
     }
 </style>
 <script>

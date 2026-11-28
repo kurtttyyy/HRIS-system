@@ -2,7 +2,7 @@
 <div
   x-show="tab === 'personal'"
   x-transition
-  class="p-6 grid grid-cols-1 md:grid-cols-2 gap-6"
+  class="grid grid-cols-1 gap-4 p-4 sm:p-6 md:grid-cols-2"
 >
   <style>
     .missing-info-exclamation {
@@ -34,7 +34,7 @@
   </style>
 
   <!-- Personal Information -->
-  <div class="bg-slate-50 p-6 rounded-xl shadow-sm space-y-5">
+  <div class="employee-profile-section-card space-y-4 rounded-2xl p-4 sm:p-5">
     <div class="flex items-center gap-2 text-indigo-600 font-semibold text-lg">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round"
@@ -215,7 +215,7 @@
   </div>
 
   <!-- Address -->
-  <div class="bg-slate-50 p-6 rounded-xl shadow-sm space-y-5">
+  <div class="employee-profile-section-card space-y-4 rounded-2xl p-4 sm:p-5">
     <div class="flex items-center gap-2 text-indigo-600 font-semibold text-lg">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 2a7 7 0 017 7c0 4.418-7 13-7 13S5 13.418 5 9a7 7 0 017-7z" />
@@ -276,7 +276,7 @@
   </div>
 
   <!-- Emergency Contact -->
-  <div class="bg-slate-50 p-6 rounded-xl shadow-sm space-y-5">
+  <div class="employee-profile-section-card space-y-4 rounded-2xl p-4 sm:p-5">
     <div class="flex items-center gap-2 text-red-600 font-semibold text-lg">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round"
@@ -352,7 +352,7 @@
   </div>
 
   <!-- Bank Details -->
-  <div class="bg-slate-50 p-6 rounded-xl shadow-sm space-y-5">
+  <div class="employee-profile-section-card space-y-4 rounded-2xl p-4 sm:p-5">
     <div class="flex items-center gap-2 text-indigo-600 font-semibold text-lg">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round"

@@ -224,7 +224,7 @@
         <div id="employee-resignation-page" class="space-y-8 p-4 pt-4 md:p-8">
             <div data-resignation-live-message class="fixed right-5 top-5 z-[100] hidden max-w-sm rounded-[1.25rem] border border-sky-200 bg-sky-50 px-5 py-4 text-sm font-medium text-sky-800 shadow-xl" role="status" aria-live="polite"></div>
 
-            <section class="employee-resignation-reveal relative overflow-hidden rounded-[2rem] border border-emerald-950/40 bg-gradient-to-br from-slate-950 via-emerald-950 to-emerald-800 p-6 text-white shadow-2xl md:p-8" style="--employee-resignation-delay: 0ms;">
+            <section class="employee-resignation-reveal relative overflow-hidden rounded-[2rem] border border-emerald-950/70 bg-[linear-gradient(135deg,_#020617_0%,_#020617_42%,_#111827_68%,_#064e3b_100%)] p-6 text-white shadow-2xl md:p-8" style="--employee-resignation-delay: 0ms;">
                 <div class="absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl"></div>
                 <div class="absolute bottom-0 right-20 h-24 w-24 rounded-full bg-emerald-300/10 blur-2xl"></div>
                 <div class="relative grid gap-6 xl:grid-cols-[1.55fr_0.95fr] xl:items-end">

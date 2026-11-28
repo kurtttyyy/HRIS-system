@@ -6,9 +6,10 @@
     <title>Activate Account | Northeastern College HRMS</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="min-h-screen bg-gradient-to-br from-green-950 via-green-700 to-emerald-400 px-6 py-10">
-<main class="mx-auto flex min-h-[calc(100vh-5rem)] max-w-md items-center">
-    <section class="w-full rounded-3xl bg-white p-8 shadow-2xl sm:p-10">
+<body data-nc-grid-region class="relative min-h-screen bg-gradient-to-br from-green-950 via-green-700 to-emerald-400 px-6 py-10">
+@include('components.nc-flip-grid')
+<main class="relative z-10 mx-auto flex min-h-[calc(100vh-5rem)] max-w-md items-center">
+    <section data-nc-grid-foreground class="w-full rounded-3xl bg-white p-8 shadow-2xl sm:p-10">
         <div class="mb-7 flex items-center gap-3">
             <img src="/images/logo.webp" alt="Northeastern College Logo" class="h-12 w-12 rounded-xl object-contain ring-1 ring-slate-100">
             <div>

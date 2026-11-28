@@ -3,18 +3,35 @@
 namespace App\Support;
 
 use App\Models\User;
-use Illuminate\Support\Carbon;
+use Carbon\Carbon;
 
 class ReportPeriod
 {
     public static function employeeJoinedIn(User $user, Carbon $start, Carbon $end): bool
     {
-        $date = $user->employee?->employement_date ?: ($user->applicant?->date_hired ?: $user->created_at);
-        if (!$date) return false;
-        try {
-            return Carbon::parse($date)->betweenIncluded($start, $end);
-        } catch (\Throwable $error) {
-            return false;
+        return self::employeeJoinDate($user)?->betweenIncluded($start, $end) ?? false;
+    }
+
+    public static function employeeJoinDate(User $user): ?Carbon
+    {
+        $dates = [
+            $user->employee?->getAttributes()['employement_date'] ?? null,
+            $user->applicant?->getAttributes()['date_hired'] ?? null,
+            $user->getAttributes()['created_at'] ?? null,
+        ];
+
+        foreach ($dates as $date) {
+            if (!$date) {
+                continue;
+            }
+
+            try {
+                return Carbon::parse($date);
+            } catch (\Carbon\Exceptions\InvalidFormatException) {
+                continue;
+            }
         }
+
+        return null;
     }
 }

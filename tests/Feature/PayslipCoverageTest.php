@@ -37,5 +37,19 @@ class PayslipCoverageTest extends TestCase
         PayslipRecord::create(['user_id' => 99, 'employee_id' => 'EMP-3']);
         $this->assertSame(2, $coverage->countEmployees($employees));
         $this->assertSame(0, $coverage->countEmployees(collect()));
+
+        PayslipRecord::query()->update(['created_at' => '2026-09-30 23:59:59']);
+        PayslipRecord::query()->insert([
+            ['user_id' => 1, 'employee_id' => 'EMP-1', 'created_at' => '2026-10-01 00:00:00'],
+            ['user_id' => null, 'employee_id' => 'EMP-2', 'created_at' => '2026-10-31 23:59:59'],
+            ['user_id' => 3, 'employee_id' => 'EMP-3', 'created_at' => '2026-11-01 00:00:00'],
+        ]);
+        foreach ([\Carbon\Carbon::class, \Illuminate\Support\Carbon::class] as $dateClass) {
+            $this->assertSame(2, $coverage->countEmployees(
+                $employees,
+                $dateClass::parse('2026-10-01')->startOfDay(),
+                $dateClass::parse('2026-10-31')->endOfDay(),
+            ));
+        }
     }
 }

@@ -22,7 +22,7 @@
             @include('components.evaluationAutoRefresh')
             <div id="evaluation-head-region" data-evaluation-refresh class="space-y-6">
             @if (!$template)
-                <section class="rounded-3xl bg-white p-8"><h2 class="text-xl font-bold">Evaluation form coming soon</h2><p class="mt-2 text-slate-500">HR has not published a permanency evaluation form yet.</p></section>
+                <section class="rounded-3xl bg-white p-8"><h2 class="text-xl font-bold">No permanency evaluation available</h2><p class="mt-2 text-slate-500">Assigned employees appear here when they are eligible for review.</p></section>
             @else
                 <section class="rounded-3xl border border-slate-200 bg-white p-6"><h2 class="text-xl font-bold">{{ $template->title }}</h2><p class="mt-2 whitespace-pre-wrap text-sm text-slate-600">{{ $template->instructions }}</p><p class="mt-3 text-sm text-slate-500">Employees appear {{ $template->notice_days }} days before their permanency date. Ratings: 1 = Poor, 2 = Needs improvement, 3 = Satisfactory, 4 = Very good, 5 = Excellent.</p></section>
                 @forelse ($employees as $employee)
@@ -33,7 +33,8 @@
                     @endphp
                     <details class="rounded-3xl border border-slate-200 bg-white p-6" @if ($retry) open @endif>
                         <summary class="cursor-pointer"><span class="text-lg font-bold">{{ trim($employee->first_name.' '.$employee->last_name) }}</span><span class="ml-2 text-sm font-semibold text-emerald-700">{{ $review ? 'Submitted' : 'Awaiting evaluation' }}</span><span class="mt-2 block text-sm text-slate-500">{{ $employee->employee?->position ?: $employee->position }} · Permanency {{ $due->format('M j, Y') }}{{ $due->lt(now()->startOfDay()) ? ' · Overdue' : '' }}</span></summary>
-                        <div class="mt-5">
+                        <div class="mt-5 space-y-4">
+                            <p class="text-sm text-slate-600"><span class="font-semibold">Employee ID:</span> {{ $employee->employee?->employee_id ?: 'Not assigned' }}</p>
                             @if ($review)
                                 @include('components.permanencyReviewDetails')
                             @else

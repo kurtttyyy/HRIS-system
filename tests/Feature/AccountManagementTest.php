@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Support\EmployeePresence;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -45,6 +46,26 @@ class AccountManagementTest extends TestCase
         $employee = $this->account('Employee');
         $this->actingAs($employee)->get('/system/accounts')->assertForbidden();
         $this->postJson('/system/accounts/'.$employee->id.'/verify', ['admin_password' => 'admin-secret'])->assertForbidden();
+    }
+
+    public function test_admin_logout_clears_the_tab_login_and_presence(): void
+    {
+        $admin = $this->account();
+        $employee = $this->account('Employee');
+        $presence = app(EmployeePresence::class);
+        $presence->update($admin->id, 'admin-tab', true);
+        $presence->update($employee->id, 'employee-tab', true);
+
+        $this->withSession([
+            'tab_auth_users_admin' => ['admin-tab' => $admin->id],
+            'tab_auth_users_employee' => ['employee-tab' => $employee->id],
+        ])->post(route('logout'), ['tab_session' => 'admin-tab'])
+            ->assertRedirect(route('login_display', ['tab_session' => 'admin-tab']))
+            ->assertSessionHas('tab_auth_users_admin', [])
+            ->assertSessionHas('tab_auth_users_employee', ['employee-tab' => $employee->id]);
+
+        $this->assertFalse($presence->isOnline($admin->id));
+        $this->assertTrue($presence->isOnline($employee->id));
     }
 
     public function test_password_change_requires_verification_and_token_cannot_be_reused(): void

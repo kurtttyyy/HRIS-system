@@ -451,7 +451,7 @@
         $selectedMonthValue = $selectedMonth ?? now()->format('Y-m');
         $selectedMonthLabel = \Carbon\Carbon::createFromFormat('Y-m', $selectedMonthValue)->format('F Y');
     @endphp
-    <section class="employee-leave-hero employee-leave-reveal relative overflow-hidden rounded-[2rem] border border-emerald-950/40 bg-gradient-to-br from-slate-950 via-emerald-950 to-emerald-800 p-6 text-white shadow-xl md:p-8" style="--employee-leave-delay: 0ms;">
+    <section class="employee-leave-hero employee-leave-reveal relative overflow-hidden rounded-[2rem] border border-emerald-950/70 bg-[linear-gradient(135deg,_#020617_0%,_#020617_42%,_#111827_68%,_#064e3b_100%)] p-6 text-white shadow-xl md:p-8" style="--employee-leave-delay: 0ms;">
         <div class="absolute -right-12 -top-10 h-40 w-40 rounded-full bg-white/10 blur-3xl"></div>
         <div class="absolute bottom-0 left-1/3 h-28 w-28 rounded-full bg-emerald-300/10 blur-3xl"></div>
         <div class="relative grid gap-6 xl:grid-cols-[1.5fr_0.9fr] xl:items-end">

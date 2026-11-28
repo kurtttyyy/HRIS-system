@@ -33,6 +33,25 @@ class InterviewCancellationTest extends TestCase
         });
     }
 
+    public function test_interview_stays_active_after_old_duration_until_explicitly_ended(): void
+    {
+        $schedule = Interviewer::create([
+            'applicant_id' => 1, 'interview_type' => 'Initial Interview',
+            'date' => now()->subDay()->toDateString(), 'time' => '08:00', 'duration' => '5 minutes',
+        ]);
+        foreach ([AdministratorStoreController::class => 'interviewIsFinished',
+            \App\Http\Controllers\AdministratorPageController::class => 'interviewIsFinishedForDisplay'] as $class => $method) {
+            $check = new \ReflectionMethod($class, $method);
+            $this->assertFalse($check->invoke(app($class), $schedule));
+        }
+        app(AdministratorStoreController::class)->end_interview_now(new \Illuminate\Http\Request(), $schedule);
+        foreach ([AdministratorStoreController::class => 'interviewIsFinished',
+            \App\Http\Controllers\AdministratorPageController::class => 'interviewIsFinishedForDisplay'] as $class => $method) {
+            $check = new \ReflectionMethod($class, $method);
+            $this->assertTrue($check->invoke(app($class), $schedule->fresh()));
+        }
+    }
+
     public function test_cancel_preserves_stage_and_completed_initial_interview(): void
     {
         foreach (['Initial Interview', 'Demo Teaching', 'Final Interview'] as $stage) {

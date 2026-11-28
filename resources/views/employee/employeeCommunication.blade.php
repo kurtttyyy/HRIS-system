@@ -55,17 +55,24 @@
         #chat-panel.employee-communication-chat-pop{animation:employee-communication-chat-pop .45s cubic-bezier(.22,1,.36,1) both}
         @keyframes employee-communication-chat-pop{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
         @media (prefers-reduced-motion:reduce){#employee-communication-page .employee-communication-reveal,#employee-communication-page .employee-communication-icon-pop,#employee-communication-page .employee-communication-card-motion{opacity:1;transform:none;transition:none}#chat-panel.employee-communication-chat-pop{animation:none}}
-        @media (max-width:1279px){#chat-panel{position:fixed;inset:1rem;z-index:80;height:calc(100vh - 2rem)!important;min-height:0!important}}
+        @media (max-width:1279px){#chat-panel{position:fixed;inset:1rem;z-index:80;width:auto;height:calc(100dvh - 2rem)!important;min-height:0!important}}
         .employee-communication-mobile-header,.employee-communication-mobile-people{display:none}
+        @media (min-width:1280px){
+            #employee-communication-page{container-type:inline-size}
+            @container (min-width:58rem){
+                #employee-communication-page>.employee-conversation-layout{grid-template-columns:minmax(17rem,22rem) minmax(0,1fr)}
+                .employee-conversation-layout>section,#employee-conversation-workspace{height:max(38rem,calc(100dvh - 8rem))}
+            }
+        }
         @media (max-width:767px){
             [data-chat-message-form] textarea[name="body"]{font-size:16px!important}
             body{background:#f8fafc!important;color:#0f172a}
             aside~main,aside:not(:hover)~main,aside:hover~main{width:100%!important;min-width:0;margin-left:0!important}
             .employee-communication-header{display:none!important}
             #employee-communication-page{padding:0 0 1.5rem!important;background:#f8fafc}
-            .employee-communication-mobile-header{display:block;padding:.9rem 1rem .55rem 4.75rem}
+            .employee-communication-mobile-header{display:block;padding:.9rem 1rem .55rem 4.75rem;background:linear-gradient(135deg,#020617 0%,#020617 42%,#111827 68%,#064e3b 100%)}
             .employee-communication-mobile-title-row{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-            .employee-communication-mobile-title{font-size:1.55rem;font-weight:800;letter-spacing:-.04em;color:#0f172a}
+            .employee-communication-mobile-title{font-size:1.55rem;font-weight:800;letter-spacing:-.04em;color:#fff}
             .employee-communication-mobile-compose{display:inline-flex;height:2.5rem;width:2.5rem;align-items:center;justify-content:center;border-radius:999px;background:#e2e8f0;color:#334155}
             .employee-communication-mobile-search{position:relative;display:block;margin-top:.65rem}
             .employee-communication-mobile-search i{position:absolute;left:1rem;top:50%;transform:translateY(-50%);color:#94a3b8}
@@ -74,7 +81,7 @@
             .employee-communication-mobile-people::-webkit-scrollbar{display:none}
             .employee-communication-mobile-person{width:4.25rem;flex:0 0 4.25rem;text-align:center;text-decoration:none}
             .employee-communication-mobile-avatar{position:relative;display:flex;height:3.75rem;width:3.75rem;align-items:center;justify-content:center;border-radius:999px;background:linear-gradient(145deg,#334155,#059669);font-size:.85rem;font-weight:800;color:#fff;box-shadow:0 0 0 2px #f8fafc,0 0 0 3px #cbd5e1}
-            .employee-communication-mobile-avatar::after{content:"";position:absolute;right:.1rem;bottom:.1rem;width:.65rem;height:.65rem;border:2px solid #f8fafc;border-radius:999px;background:#34d399}
+            .employee-communication-mobile-avatar>[data-chat-presence]{position:absolute;right:.1rem;bottom:.1rem;width:.65rem;height:.65rem;border:2px solid #f8fafc;border-radius:999px}
             .employee-communication-mobile-person p{margin-top:.4rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.68rem;color:#475569}
             #employee-communication-page>.grid{display:block!important}
             #employee-communication-page>.grid>section{min-height:0!important;height:auto!important;border:0!important;border-radius:0!important;background:#f8fafc!important;padding:0 .75rem!important;box-shadow:none!important;backdrop-filter:none!important}
@@ -126,11 +133,11 @@
     $selectedConversation = $selectedConversation ?? null;
     $messages = collect(optional($selectedConversation)->messages ?? []);
     $lastOwnMessageId = (int) optional($messages->filter(fn ($message) => (int) ($message->sender_user_id ?? 0) === (int) auth()->id())->last())->id;
-    $availableCount = $directoryMembers->filter(fn ($member) => in_array(strtolower(trim((string) ($member->status ?? ''))), ['approved', 'available'], true))->count();
+    $onlineCount = $directoryMembers->filter(fn ($member) => $member->is_online)->count();
 @endphp
 <div class="flex min-h-screen">
     @include('components.employeeSideBar')
-    <main class="flex-1 ml-16 transition-all duration-300">
+    <main class="ml-16 min-w-0 flex-1 transition-all duration-300">
         @include('components.employeeHeader.communicationHeader')
         <div id="employee-communication-page" class="px-4 pb-8 pt-6 md:px-8 md:pb-10">
             <header class="employee-communication-mobile-header">
@@ -151,7 +158,10 @@
                             $mobileAdminInitials = strtoupper(substr(trim((string) ($mobileAdmin->first_name ?? 'A')), 0, 1).substr(trim((string) ($mobileAdmin->last_name ?? '')), 0, 1));
                         @endphp
                         <a href="{{ route('employee.employeeCommunication', array_filter(['user' => $mobileAdmin->id, 'tab_session' => request()->query('tab_session')])) }}#chat-panel" data-chat-connect class="employee-communication-mobile-person">
-                            <span class="employee-communication-mobile-avatar">{{ $mobileAdminInitials ?: 'AD' }}</span>
+                            <span class="employee-communication-mobile-avatar">
+                                {{ $mobileAdminInitials ?: 'AD' }}
+                                <span data-chat-presence="mobile-{{ $mobileAdmin->id }}" title="{{ $mobileAdmin->is_online ? 'Online' : 'Offline' }}" class="{{ $mobileAdmin->is_online ? 'bg-emerald-400' : 'bg-slate-400' }}"></span>
+                            </span>
                             <p>{{ $mobileAdminName }}</p>
                         </a>
                     @endforeach
@@ -167,8 +177,8 @@
                 <div class="employee-communication-reveal mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700" style="--employee-communication-delay: 0ms;">{{ $errors->first() }}</div>
             @endif
 
-            <div class="grid gap-5 xl:grid-cols-[23rem_minmax(0,1fr)]">
-            <section class="employee-communication-reveal flex min-h-[38rem] flex-col rounded-[2rem] border border-white/70 bg-white/90 p-5 shadow-[0_18px_60px_rgba(15,23,42,0.08)] backdrop-blur-xl xl:h-[calc(100vh-8rem)] xl:min-h-0" style="--employee-communication-delay: 0ms;">
+            <div class="employee-conversation-layout grid min-w-0 gap-5">
+            <section class="employee-communication-reveal flex min-h-0 min-w-0 flex-col rounded-[2rem] border border-white/70 bg-white/90 p-5 shadow-[0_18px_60px_rgba(15,23,42,0.08)] backdrop-blur-xl" style="--employee-communication-delay: 0ms;">
                 <div class="space-y-4">
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-700">Conversations</p>
@@ -182,8 +192,8 @@
                         </label>
                         <div class="flex flex-wrap gap-2">
                             <button type="button" class="directory-filter rounded-full bg-slate-900 px-3 py-2 text-xs font-semibold text-white" data-filter="all">All <span class="ml-1 text-white/70">{{ $directoryMembers->count() }}</span></button>
-                            <button type="button" class="directory-filter rounded-full bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700" data-filter="available">Available <span class="ml-1 text-emerald-500">{{ $availableCount }}</span></button>
-                            <button type="button" class="directory-filter rounded-full bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600" data-filter="other">Other</button>
+                            <button type="button" class="directory-filter rounded-full bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700" data-filter="available">Online <span id="directory-online-count" class="ml-1">{{ $onlineCount }}</span></button>
+                            <button type="button" class="directory-filter rounded-full bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600" data-filter="other">Offline</button>
                         </div>
                     </div>
                 </div>
@@ -200,16 +210,14 @@
                         @php
                             $fullName = trim(implode(' ', array_filter([$admin->first_name ?? '', $admin->middle_name ?? '', $admin->last_name ?? ''])));
                             $initials = strtoupper(substr((string) ($admin->first_name ?? ''), 0, 1) . substr((string) ($admin->last_name ?? ''), 0, 1));
-                            $displayStatus = trim((string) ($admin->status ?? ''));
-                            if (strtolower($displayStatus) === 'approved') { $displayStatus = 'Available'; }
-                            $isAvailable = strtolower($displayStatus) === 'available';
+                            $isOnline = $admin->is_online;
                             $jobRole = trim((string) ($admin->job_role ?? 'Administrator'));
                             $role = trim((string) ($admin->role ?? 'Admin'));
                             $email = trim((string) ($admin->email ?? ''));
                             $adminUnreadCount = (int) ($admin->unread_message_count ?? 0);
                             $adminHasUnreadMessages = (bool) ($admin->has_unread_messages ?? false);
                         @endphp
-                        <article class="directory-card employee-communication-card-motion employee-communication-reveal rounded-2xl border p-3 shadow-sm conversation-directory-card border-slate-200 bg-slate-50/70" style="--employee-communication-delay: {{ 160 + (($loop->index % 6) * 40) }}ms;" data-admin-id="{{ (int) ($admin->id ?? 0) }}" data-name="{{ strtolower($fullName) }}" data-role="{{ strtolower($jobRole.' '.$role) }}" data-status="{{ $isAvailable ? 'available' : 'other' }}" data-unread="{{ $adminHasUnreadMessages ? 'true' : 'false' }}" data-unread-count="{{ $adminUnreadCount }}">
+                        <article class="directory-card employee-communication-card-motion employee-communication-reveal rounded-2xl border p-3 shadow-sm conversation-directory-card border-slate-200 bg-slate-50/70" style="--employee-communication-delay: {{ 160 + (($loop->index % 6) * 40) }}ms;" data-admin-id="{{ (int) ($admin->id ?? 0) }}" data-name="{{ strtolower($fullName) }}" data-role="{{ strtolower($jobRole.' '.$role) }}" data-status="{{ $isOnline ? 'available' : 'other' }}" data-unread="{{ $adminHasUnreadMessages ? 'true' : 'false' }}" data-unread-count="{{ $adminUnreadCount }}">
                             <div class="flex items-center gap-3">
                                     <div data-directory-avatar class="employee-communication-icon-pop flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-sky-500 text-sm font-black text-white">{{ $initials !== '' ? $initials : 'AD' }}</div>
                                     <div class="min-w-0 flex-1">
@@ -239,7 +247,7 @@
                 </div>
             </section>
 
-            <div id="employee-conversation-workspace" class="min-h-[38rem] xl:h-[calc(100vh-8rem)]">
+            <div id="employee-conversation-workspace" class="min-w-0">
             @if ($selectedParticipant)
                             @php
                                 $participantName = trim(implode(' ', array_filter([$selectedParticipant->first_name ?? null, $selectedParticipant->middle_name ?? null, $selectedParticipant->last_name ?? null])));
@@ -379,7 +387,7 @@
                             </form>
                             </div>
             @else
-                <div data-employee-chat-placeholder class="flex h-full min-h-[38rem] items-center justify-center rounded-[2rem] border border-dashed border-slate-300 bg-white/75 p-8 text-center shadow-sm">
+                <div data-employee-chat-placeholder class="flex h-full min-h-48 items-center justify-center rounded-[2rem] border border-dashed border-slate-300 bg-white/75 p-8 text-center shadow-sm">
                     <div class="max-w-sm">
                         <div class="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-emerald-100 to-cyan-100 text-3xl text-emerald-700"><i class="fa-solid fa-comments"></i></div>
                         <h3 class="mt-6 text-2xl font-black text-slate-900">Your conversations</h3>
@@ -425,7 +433,7 @@ function applyDirectoryFilters(){const query=(searchInput?.value||'').trim().toL
              window.setTimeout(() => {
                  if (workspace) {
                      workspace.innerHTML = `
-                         <div data-employee-chat-placeholder class="flex h-full min-h-[38rem] items-center justify-center rounded-[2rem] border border-dashed border-slate-300 bg-white/75 p-8 text-center shadow-sm">
+                         <div data-employee-chat-placeholder class="flex h-full min-h-48 items-center justify-center rounded-[2rem] border border-dashed border-slate-300 bg-white/75 p-8 text-center shadow-sm">
                              <div class="max-w-sm">
                                  <div class="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-emerald-100 to-cyan-100 text-3xl text-emerald-700"><i class="fa-solid fa-comments"></i></div>
                                  <h3 class="mt-6 text-2xl font-black text-slate-900">Your conversations</h3>
@@ -722,6 +730,7 @@ function applyDirectoryFilters(){const query=(searchInput?.value||'').trim().toL
                  `.directory-card[data-admin-id="${adminId}"]`
              );
              if (!incomingCard) return;
+             card.dataset.status = incomingCard.dataset.status;
 
              const previousUnreadCount = Number(card.dataset.unreadCount || 0);
              const nextUnreadCount = Number(incomingCard.dataset.unreadCount || 0);
@@ -805,6 +814,11 @@ function applyDirectoryFilters(){const query=(searchInput?.value||'').trim().toL
             });
              synchronizeEmployeeSidebar(incomingDocument);
              synchronizeAdminCards(incomingDocument);
+             const onlineCount = document.getElementById('directory-online-count');
+             if (onlineCount) {
+                 onlineCount.textContent = String(directoryCards.filter((card) => card.dataset.status === 'available').length);
+             }
+             applyDirectoryFilters();
              synchronizeEmployeeThread(incomingDocument);
          } catch (error) {
              // Keep the page usable and try again on the next interval.

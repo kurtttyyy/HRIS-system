@@ -3,6 +3,9 @@
     $employeeUser = auth()->user();
     $showDepartmentHeadMore = strtolower(trim((string) ($employeeUser->department_head ?? ''))) === 'approved';
     $employeeMoreOpen = request()->routeIs('employee.employeeHierarchy') || request()->routeIs('employee.employeeEvaluation');
+    $hasPendingEvaluation = $showDepartmentHeadMore
+        && \Illuminate\Support\Facades\Schema::hasColumn('permanency_evaluation_templates', 'employee_user_id')
+        && app(\App\Support\PermanencyReview::class)->hasPendingAssignment($employeeUser);
     $employeeUnreadMessages = 0;
     $employeeMissingDocumentCount = 0;
     $employeeNotificationCount = 0;
@@ -34,13 +37,6 @@
             $requiredPrefix = '__REQUIRED__::';
             $noticeType = '__NOTICE__';
             $folderType = '__FOLDER__';
-            $normalizeDocumentLabel = static function (string $value): string {
-                $normalized = strtolower(trim($value));
-                if ($normalized === '') {
-                    return '';
-                }
-                return preg_replace('/\s+/', ' ', $normalized);
-            };
             $accessibleApplicantIds = collect([(int) $applicant->id]);
             $normalizedApplicantEmail = strtolower(trim((string) ($applicant->email ?? '')));
             $previousApplicant = \App\Models\Applicant::query()
@@ -125,24 +121,17 @@
                 ]);
             }
 
-            $uploadedDocumentTypesNormalized = \App\Models\ApplicantDocument::query()
+            $uploadedDocuments = \App\Models\ApplicantDocument::query()
                 ->whereIn('applicant_id', $accessibleApplicantIds)
                 ->where('type', 'not like', $requiredPrefix.'%')
                 ->where('type', '!=', $noticeType)
                 ->where('type', '!=', $folderType)
-                ->get()
-                ->map(function ($doc) use ($normalizeDocumentLabel) {
-                    return $normalizeDocumentLabel((string) ($doc->type ?: $doc->filename));
-                })
-                ->filter()
-                ->unique()
-                ->values();
+                ->get();
 
-            $employeeMissingDocumentCount = (int) $requiredDocuments
-                ->filter(function ($required) use ($uploadedDocumentTypesNormalized, $normalizeDocumentLabel) {
-                    return !$uploadedDocumentTypesNormalized->contains($normalizeDocumentLabel((string) $required));
-                })
-                ->count();
+            $employeeMissingDocumentCount = \App\Support\EmployeeDocumentFolder::missingRequirements(
+                $requiredDocuments,
+                \App\Support\EmployeeDocumentFolder::uploadedRequirementKeys($uploadedDocuments)
+            )->count();
         }
     }
 
@@ -371,9 +360,13 @@
                 <button type="button"
                     data-employee-more-toggle
                     aria-expanded="{{ $employeeMoreOpen ? 'true' : 'false' }}"
-                    class="flex w-full items-center gap-3 px-4 py-2.5 rounded-lg font-medium transition {{ $employeeMoreOpen ? 'bg-green-600/20 text-white' : 'text-gray-300 hover:bg-green-600/20 hover:text-white' }}">
+                    aria-label="{{ $hasPendingEvaluation ? 'More, 1 pending evaluation' : 'More' }}"
+                    class="relative flex w-full items-center gap-3 px-4 py-2.5 rounded-lg font-medium transition {{ $employeeMoreOpen ? 'bg-green-600/20 text-white' : 'text-gray-300 hover:bg-green-600/20 hover:text-white' }}">
 
                     <i class="fa fa-ellipsis-h text-lg w-6 text-center"></i>
+                    @if ($hasPendingEvaluation)
+                        <span data-pending-evaluation-more class="relative -left-2 -top-2 -mr-2 h-2.5 w-2.5 shrink-0 rounded-full bg-rose-500" aria-hidden="true"></span>
+                    @endif
 
                     <span class="whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                         More
@@ -396,11 +389,15 @@
 
                     <a href="{{ route('employee.employeeEvaluation') }}"
                        data-employee-nav
-                       class="flex items-center gap-3 rounded-lg px-4 py-2 text-sm font-medium transition {{ request()->routeIs('employee.employeeEvaluation') ? 'bg-green-600 text-white hover:bg-green-700' : 'text-gray-300 hover:bg-green-600/20 hover:text-white' }}">
+                       @if ($hasPendingEvaluation) aria-label="Evaluation, 1 pending evaluation" @endif
+                       class="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium transition {{ request()->routeIs('employee.employeeEvaluation') ? 'bg-green-600 text-white hover:bg-green-700' : 'text-gray-300 hover:bg-green-600/20 hover:text-white' }}">
                         <i class="fa fa-line-chart text-base w-6 text-center"></i>
                         <span class="whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300 employee-sidebar-label">
                             Evaluation
                         </span>
+                        @if ($hasPendingEvaluation)
+                            <span data-pending-evaluation-count class="ml-auto inline-flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-rose-600 px-1 text-xs font-bold text-white" aria-hidden="true">1</span>
+                        @endif
                     </a>
                 </div>
             </div>
@@ -463,6 +460,16 @@
 
     .employee-more-icon.is-open {
         transform: rotate(180deg);
+    }
+
+    [data-employee-more-toggle][aria-expanded="true"] [data-pending-evaluation-more] {
+        visibility: hidden;
+    }
+
+    @media (min-width: 1025px) {
+        .employee-sidebar:not(:hover) [data-employee-more-toggle] [data-pending-evaluation-more] {
+            visibility: visible;
+        }
     }
 
     .employee-sidebar-overlay {

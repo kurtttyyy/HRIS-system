@@ -20,6 +20,7 @@
     }
 
     .about-hero {
+        --nc-hover-shadow: 0 3px 5px rgb(0 0 0 / 58%), 0 8px 14px rgb(0 0 0 / 30%);
         position: relative;
         overflow: hidden;
         padding: 5.5rem 0 4rem;
@@ -46,7 +47,7 @@
         border: 1px solid rgba(255, 255, 255, 0.16);
         background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.07));
         box-shadow: 0 24px 80px rgba(0, 0, 0, 0.22);
-        backdrop-filter: blur(10px);
+        backdrop-filter: blur(4px);
         color: #fff;
     }
 
@@ -654,7 +655,8 @@
 </style>
 
 <main id="guest-about-page" class="about-page">
-    <section class="about-hero">
+    <section data-nc-grid-region class="about-hero">
+        @include('components.nc-flip-grid')
         <div class="about-hero-shell">
             <div class="about-hero-card">
                 <div class="about-hero-grid">

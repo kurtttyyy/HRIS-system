@@ -98,8 +98,9 @@ class User extends Authenticatable
 
     public function applicant(){
         return $this->hasOne(Applicant::class, 'user_id', 'id')
-                    ->whereRaw('LOWER(application_status) = ?', ['hired'])
-                    ->latestOfMany();
+                    ->ofMany(['id' => 'max'], function ($query) {
+                        $query->whereRaw('LOWER(TRIM(application_status)) = ?', ['hired']);
+                    });
     }
 
     public function scopeAdmins($query)

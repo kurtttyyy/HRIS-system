@@ -157,7 +157,6 @@
     $selectedConversation = $selectedConversation ?? null;
     $messages = collect(optional($selectedConversation)->messages ?? []);
     $lastOwnMessageId = (int) optional($messages->filter(fn ($message) => (int) ($message->sender_user_id ?? 0) === (int) auth()->id())->last())->id;
-    $availableCount = $directoryMembers->filter(fn ($member) => in_array(strtolower(trim((string) ($member->status ?? ''))), ['approved', 'available'], true))->count();
     $unreadMessageCount = (int) $directoryMembers->sum(fn ($member) => (int) ($member->unread_message_count ?? 0));
     $mobileConversationCount = $directoryMembers->filter(fn ($member) => (bool) ($member->has_conversation_messages ?? false))->count();
     $mobileTab = request()->routeIs('admin.communicationPeople')
@@ -221,10 +220,11 @@
                         <p class="mt-1 text-sm text-slate-500">Select an employee to open a conversation.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <div class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
-                            <i class="fa-solid fa-user-group text-emerald-500"></i>
-                            {{ $availableCount }} employee{{ $availableCount === 1 ? '' : 's' }}
-                        </div>
+                        <button id="admin-online-filter" type="button" aria-pressed="false"
+                            class="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:border-emerald-400 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-700 aria-pressed:text-white">
+                            <i class="fa-solid fa-user-group" aria-hidden="true"></i>
+                            Online
+                        </button>
                         <button
                             id="admin-all-filter"
                             type="button"
@@ -271,6 +271,7 @@
                             data-position="{{ strtolower($position) }}"
                             data-department="{{ strtolower($department) }}"
                             data-unread="{{ $employeeHasUnreadMessages ? 'true' : 'false' }}"
+                            data-online="{{ $employee->is_online ? 'true' : 'false' }}"
                             data-unread-count="{{ $employeeUnreadCount }}"
                             data-has-messages="{{ ($employee->has_conversation_messages ?? false) ? 'true' : 'false' }}"
                             class="communication-card-motion communication-reveal rounded-2xl border p-3 shadow-sm conversation-directory-card border-slate-200 bg-slate-50/70"
@@ -823,9 +824,10 @@ document.addEventListener('submit', async function (event) {
     const emptyMessage = document.getElementById('admin-communication-empty');
     const directoryGrid = document.getElementById('admin-communication-directory-grid');
     const allFilter = document.getElementById('admin-all-filter');
+    const onlineFilter = document.getElementById('admin-online-filter');
     const unreadFilter = document.getElementById('admin-unread-filter');
-    if (!searchInput || !cards.length || !directoryGrid) return;
-    let unreadOnly = false;
+    if (!searchInput || !directoryGrid) return;
+    let activeFilter = 'all';
 
     const applyDirectorySearch = () => {
         const query = (searchInput.value || '').toLowerCase().trim();
@@ -840,8 +842,8 @@ document.addEventListener('submit', async function (event) {
             ].join(' ');
 
             const matchesSearch = query === '' || searchableText.includes(query);
-            const matchesUnread = !unreadOnly || card.dataset.unread === 'true';
-            const matches = matchesSearch && matchesUnread;
+            const matchesFilter = activeFilter === 'all' || card.dataset[activeFilter] === 'true';
+            const matches = matchesSearch && matchesFilter;
             card.classList.toggle('hidden', !matches);
             if (matches) visibleCount += 1;
         });
@@ -850,9 +852,12 @@ document.addEventListener('submit', async function (event) {
         directoryGrid.classList.toggle('hidden', !hasVisibleCards);
         if (emptyMessage) {
             emptyMessage.classList.toggle('hidden', hasVisibleCards);
-            emptyMessage.textContent = unreadOnly
-                ? 'No employees with unread messages matched your search.'
-                : 'No employee matched your search.';
+            const emptyMessages = {
+                all: 'No employee matched your search.',
+                online: 'No online employees matched your search.',
+                unread: 'No employees with unread messages matched your search.',
+            };
+            emptyMessage.textContent = emptyMessages[activeFilter];
         }
     };
 
@@ -865,16 +870,19 @@ document.addEventListener('submit', async function (event) {
         applyDirectorySearch();
     });
     const updateFilterButtons = () => {
-        allFilter?.setAttribute('aria-pressed', unreadOnly ? 'false' : 'true');
+        const allSelected = activeFilter === 'all';
+        const unreadOnly = activeFilter === 'unread';
+        allFilter?.setAttribute('aria-pressed', String(allSelected));
+        onlineFilter?.setAttribute('aria-pressed', String(activeFilter === 'online'));
         unreadFilter?.setAttribute('aria-pressed', unreadOnly ? 'true' : 'false');
 
-        allFilter?.classList.toggle('border-slate-900', !unreadOnly);
-        allFilter?.classList.toggle('bg-slate-900', !unreadOnly);
-        allFilter?.classList.toggle('text-white', !unreadOnly);
-        allFilter?.classList.toggle('shadow-sm', !unreadOnly);
-        allFilter?.classList.toggle('border-slate-200', unreadOnly);
-        allFilter?.classList.toggle('bg-slate-50', unreadOnly);
-        allFilter?.classList.toggle('text-slate-600', unreadOnly);
+        allFilter?.classList.toggle('border-slate-900', allSelected);
+        allFilter?.classList.toggle('bg-slate-900', allSelected);
+        allFilter?.classList.toggle('text-white', allSelected);
+        allFilter?.classList.toggle('shadow-sm', allSelected);
+        allFilter?.classList.toggle('border-slate-200', !allSelected);
+        allFilter?.classList.toggle('bg-slate-50', !allSelected);
+        allFilter?.classList.toggle('text-slate-600', !allSelected);
 
         unreadFilter.classList.toggle('border-rose-600', unreadOnly);
         unreadFilter.classList.toggle('bg-rose-600', unreadOnly);
@@ -885,16 +893,12 @@ document.addEventListener('submit', async function (event) {
         unreadFilter.classList.toggle('text-rose-700', !unreadOnly);
     };
 
-    allFilter?.addEventListener('click', () => {
-        unreadOnly = false;
-        updateFilterButtons();
-        applyDirectorySearch();
-    });
-
-    unreadFilter?.addEventListener('click', () => {
-        unreadOnly = true;
-        updateFilterButtons();
-        applyDirectorySearch();
+    [[allFilter, 'all'], [onlineFilter, 'online'], [unreadFilter, 'unread']].forEach(([button, filter]) => {
+        button?.addEventListener('click', () => {
+            activeFilter = filter;
+            updateFilterButtons();
+            applyDirectorySearch();
+        });
     });
     updateFilterButtons();
     applyDirectorySearch();
@@ -938,6 +942,7 @@ document.addEventListener('submit', async function (event) {
             if (!incomingCard) return;
 
             card.dataset.unread = incomingCard.dataset.unread || 'false';
+            card.dataset.online = incomingCard.dataset.online || 'false';
             card.dataset.hasMessages = incomingCard.dataset.hasMessages || 'false';
             card.dataset.unreadCount = incomingCard.dataset.unreadCount || '0';
 

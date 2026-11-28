@@ -148,10 +148,6 @@
                 overflow-wrap: anywhere;
             }
 
-            /* Mobile profile redesign: calm, compact, and content-first. */
-            body {
-                background: #f6f8fb !important;
-            }
             .employee-profile-page {
                 padding: .6rem .75rem 1.5rem;
                 gap: .75rem;
@@ -160,11 +156,9 @@
                 padding: 1.1rem .9rem .9rem;
                 border: 1px solid #e8edf3;
                 border-radius: 1.1rem;
-                background: #fff;
                 box-shadow: 0 8px 28px rgba(15, 23, 42, .05);
                 backdrop-filter: none;
             }
-            .employee-profile-hero > div.absolute { display: none; }
             .employee-profile-identity {
                 flex-direction: column;
                 align-items: center;
@@ -326,23 +320,65 @@
                 font-weight: 650;
                 text-align: right;
             }
-            html[data-theme="dark"] body { background: #090d14 !important; }
-            html[data-theme="dark"] .employee-profile-hero,
-            html[data-theme="dark"] .employee-profile-details-card { border-color: #253044; background: #111827; box-shadow: none; }
-            html[data-theme="dark"] .employee-profile-name,
-            html[data-theme="dark"] .employee-profile-details-card h3,
-            html[data-theme="dark"] .employee-profile-field-grid > div p:last-child,
-            html[data-theme="dark"] .employee-profile-stats > div p:first-child { color: #f8fafc; }
-            html[data-theme="dark"] .employee-profile-photo-panel,
-            html[data-theme="dark"] .employee-profile-stats > div { border-color: #253044; background: #172033; }
-            html[data-theme="dark"] .employee-profile-photo-picker,
-            html[data-theme="dark"] .employee-profile-photo-form input[type="file"] { border-color: #253044; background: #111827; color: #cbd5e1; }
-            html[data-theme="dark"] .employee-profile-details-card > div:first-child,
-            html[data-theme="dark"] .employee-profile-field-grid > div { border-color: #253044; }
+        }
+
+        .employee-profile-body {
+            --profile-background: #e2e9e7;
+            --profile-surface: #edf1ef;
+            --profile-inset: #e2eae6;
+            --profile-border: #c1d0c9;
+            background: var(--profile-background);
+        }
+
+        html[data-theme="dark"] .employee-profile-body {
+            --profile-background: #101821;
+            --profile-surface: #18242e;
+            --profile-inset: #21313b;
+            --profile-border: #3c505b;
+            background: var(--profile-background) !important;
+        }
+
+        .employee-profile-body .employee-profile-hero,
+        .employee-profile-body .employee-profile-details-card,
+        .employee-profile-body .employee-profile-photo-panel {
+            background: var(--profile-surface);
+            border-color: var(--profile-border);
+        }
+
+        .employee-profile-body .employee-profile-stats > div,
+        .employee-profile-body .employee-profile-field-grid > div,
+        .employee-profile-body .employee-profile-photo-picker,
+        .employee-profile-body .employee-profile-photo-form input[type="file"] {
+            background: var(--profile-inset);
+            border-color: var(--profile-border);
+        }
+
+        .employee-profile-body .employee-profile-photo-picker:hover {
+            border-color: #69978a;
+        }
+
+        .employee-profile-avatar-fallback {
+            background: linear-gradient(145deg, #344c58, #41685d);
+        }
+
+        .employee-profile-identity > div:last-child {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 767px) {
+            .employee-profile-body .employee-profile-field-grid > div {
+                background: transparent;
+            }
+            .employee-profile-avatar,
+            .employee-profile-avatar-fallback,
+            .employee-profile-avatar-status {
+                border-color: var(--profile-surface);
+            }
         }
     </style>
 </head>
-<body class="bg-[radial-gradient(circle_at_top,_#eff6ff,_#f8fafc_42%,_#f8fafc_100%)] text-slate-900">
+<body class="employee-profile-body text-slate-900">
 @php
     $fullName = trim(implode(' ', array_filter([
         $emp->first_name ?? null,
@@ -378,26 +414,24 @@
                 </div>
             @endif
 
-            <section class="employee-profile-hero relative overflow-hidden rounded-[2rem] border border-white/80 bg-white/80 p-6 shadow-[0_20px_60px_rgba(15,23,42,0.08)] backdrop-blur-xl md:p-8">
-                <div class="absolute -left-12 top-6 h-28 w-28 rounded-full bg-sky-100/70 blur-3xl"></div>
-                <div class="absolute right-10 top-0 h-24 w-24 rounded-full bg-emerald-100/70 blur-3xl"></div>
+            <section class="employee-profile-hero rounded-[1.75rem] border p-6 shadow-sm md:p-8">
 
                 <div class="relative">
                     <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
-                        <div class="employee-profile-identity flex items-start gap-5">
-                            <div class="relative">
+                        <div class="employee-profile-identity flex min-w-0 items-start gap-5">
+                            <div class="relative shrink-0">
                                 @if (!empty($profilePhotoUrl))
                                     <img
                                         src="{{ $profilePhotoUrl }}"
                                         alt="{{ $fullName !== '' ? $fullName : 'Employee profile photo' }}"
-                                        class="employee-profile-avatar h-[27rem] w-[27rem] rounded-[2.5rem] object-cover shadow-lg ring-4 ring-emerald-300"
+                                        class="employee-profile-avatar h-28 w-28 rounded-3xl object-cover ring-2 ring-emerald-900/20 md:h-36 md:w-36"
                                     >
                                 @else
-                                    <div class="employee-profile-avatar-fallback flex h-[27rem] w-[27rem] items-center justify-center rounded-[2.5rem] bg-gradient-to-br from-sky-500 via-indigo-500 to-violet-500 text-8xl font-black text-white shadow-lg ring-4 ring-emerald-300">
+                                    <div class="employee-profile-avatar-fallback flex h-28 w-28 items-center justify-center rounded-3xl text-4xl font-bold text-white md:h-36 md:w-36">
                                         {{ $emp->initials }}
                                     </div>
                                 @endif
-                                <div class="employee-profile-avatar-status absolute -bottom-2 -right-2 flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/30">
+                                <div class="employee-profile-avatar-status absolute -bottom-2 -right-2 flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-800 text-white">
                                     <i class="fa fa-check"></i>
                                 </div>
                             </div>
@@ -434,10 +468,10 @@
                             </div>
                         </div>
 
-                        <div class="employee-profile-photo-panel w-full max-w-md rounded-[1.75rem] border border-slate-200 bg-white/90 p-4 shadow-sm">
+                        <div class="employee-profile-photo-panel w-full max-w-md rounded-[1.5rem] border p-4 xl:shrink-0">
                             <div class="flex items-start justify-between gap-4">
                                 <div>
-                                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Profile Photo</p>
+                                    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">Profile Photo</p>
                                     <h3 class="mt-1 text-lg font-black text-slate-900">Update display picture only</h3>
                                     <p class="mt-1 text-sm leading-6 text-slate-500">
                                         Personal and employment details stay read-only here. You can only change your profile picture from this page.
@@ -451,8 +485,8 @@
                                 <input type="hidden" name="document_name" value="PROFILE_PHOTO">
                                 <input type="hidden" name="folder_key" value="">
 
-                                <label for="profile-photo-upload" class="employee-profile-photo-picker block rounded-[1.25rem] border-2 border-dashed border-sky-200 bg-sky-50/70 px-4 py-4 text-center transition hover:border-sky-300 hover:bg-sky-50">
-                                    <span class="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-sky-600 shadow-sm">
+                                <label for="profile-photo-upload" class="employee-profile-photo-picker block rounded-[1.25rem] border border-dashed px-4 py-4 text-center transition">
+                                    <span class="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-900 text-emerald-50">
                                         <i class="fa fa-camera text-lg"></i>
                                     </span>
                                     <span class="mt-2 block text-sm font-semibold text-slate-700">Choose a new profile photo</span>
@@ -467,7 +501,7 @@
                                     class="block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
                                 >
 
-                                <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800">
+                                <button type="submit" aria-label="Save profile picture" class="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800">
                                     <i class="fa fa-upload"></i>
                                     Save Profile Picture
                                 </button>
@@ -476,19 +510,19 @@
                     </div>
 
                     <div class="employee-profile-stats mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-                        <div class="rounded-[1.5rem] border border-slate-200 bg-slate-50 px-5 py-4 text-center">
+                        <div class="rounded-[1.5rem] border px-5 py-4 text-center">
                             <p class="text-2xl font-black text-slate-900">{{ $serviceDurationText ?? '0Y 0M 0D' }}</p>
                             <p class="mt-1 text-sm font-medium text-slate-500">Length of Service</p>
                         </div>
-                        <div class="rounded-[1.5rem] border border-slate-200 bg-slate-50 px-5 py-4 text-center">
+                        <div class="rounded-[1.5rem] border px-5 py-4 text-center">
                             <p class="text-2xl font-black text-slate-900">{{ number_format((float) ($attendanceRatePercent ?? 0), 1) }}%</p>
                             <p class="mt-1 text-sm font-medium text-slate-500">Attendance Rate</p>
                         </div>
-                        <div class="rounded-[1.5rem] border border-slate-200 bg-slate-50 px-5 py-4 text-center">
+                        <div class="rounded-[1.5rem] border px-5 py-4 text-center">
                             <p class="text-2xl font-black text-slate-900">{{ rtrim(rtrim(number_format((float) ($leaveDaysUsed ?? 0), 1, '.', ''), '0'), '.') }}</p>
                             <p class="mt-1 text-sm font-medium text-slate-500">Leave Days Used</p>
                         </div>
-                        <div class="rounded-[1.5rem] border border-slate-200 bg-slate-50 px-5 py-4 text-center">
+                        <div class="rounded-[1.5rem] border px-5 py-4 text-center">
                             <p class="text-2xl font-black {{ $employmentStatusClass ?? 'text-emerald-600' }}">{{ $employmentStatus ?? 'Active' }}</p>
                             <p class="mt-1 text-sm font-medium text-slate-500">Current Status</p>
                         </div>
@@ -497,67 +531,67 @@
             </section>
 
             <section class="employee-profile-details-grid grid grid-cols-1 gap-6 xl:grid-cols-2">
-                <div class="employee-profile-details-card rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
+                <div class="employee-profile-details-card rounded-[1.5rem] border p-5 shadow-sm md:p-6">
                     <div class="mb-6 flex items-center gap-3">
                         <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-100 text-sky-700">
                             <i class="fa fa-user"></i>
                         </div>
                         <div>
-                            <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Profile Details</p>
+                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">Profile Details</p>
                             <h3 class="mt-1 text-xl font-black text-slate-900">Personal Information</h3>
                         </div>
                     </div>
 
                     <div class="employee-profile-field-grid grid grid-cols-1 gap-5 md:grid-cols-2">
-                        <div class="rounded-[1.25rem] border border-slate-200 bg-slate-50 px-4 py-4">
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Employee ID</p>
+                        <div class="rounded-[1.25rem] border px-4 py-4">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-600">Employee ID</p>
                             <p class="mt-2 text-lg font-bold text-slate-900">{{ $employeeId }}</p>
                         </div>
-                        <div class="rounded-[1.25rem] border border-slate-200 bg-slate-50 px-4 py-4">
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Email</p>
+                        <div class="rounded-[1.25rem] border px-4 py-4">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-600">Email</p>
                             <p class="mt-2 break-words text-lg font-bold text-slate-900">{{ $email }}</p>
                         </div>
-                        <div class="rounded-[1.25rem] border border-slate-200 bg-slate-50 px-4 py-4">
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Phone</p>
+                        <div class="rounded-[1.25rem] border px-4 py-4">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-600">Phone</p>
                             <p class="mt-2 text-lg font-bold text-slate-900">{{ $phone !== '' ? $phone : 'N/A' }}</p>
                         </div>
-                        <div class="rounded-[1.25rem] border border-slate-200 bg-slate-50 px-4 py-4 md:col-span-2">
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Address</p>
+                        <div class="rounded-[1.25rem] border px-4 py-4 md:col-span-2">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-600">Address</p>
                             <p class="mt-2 text-lg font-bold text-slate-900">{{ $address !== '' ? $address : 'N/A' }}</p>
                         </div>
                     </div>
                 </div>
 
-                <div class="employee-profile-details-card rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
+                <div class="employee-profile-details-card rounded-[1.5rem] border p-5 shadow-sm md:p-6">
                     <div class="mb-6 flex items-center gap-3">
                         <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
                             <i class="fa fa-briefcase"></i>
                         </div>
                         <div>
-                            <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Work Profile</p>
+                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">Work Profile</p>
                             <h3 class="mt-1 text-xl font-black text-slate-900">Employment Details</h3>
                         </div>
                     </div>
 
                     <div class="employee-profile-field-grid grid grid-cols-1 gap-5 md:grid-cols-2">
-                        <div class="rounded-[1.25rem] border border-slate-200 bg-slate-50 px-4 py-4">
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Position</p>
+                        <div class="rounded-[1.25rem] border px-4 py-4">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-600">Position</p>
                             <p class="mt-2 text-lg font-bold text-slate-900">{{ $position }}</p>
                         </div>
-                        <div class="rounded-[1.25rem] border border-slate-200 bg-slate-50 px-4 py-4">
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Department</p>
+                        <div class="rounded-[1.25rem] border px-4 py-4">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-600">Department</p>
                             <p class="mt-2 text-lg font-bold text-slate-900">{{ $department }}</p>
                         </div>
-                        <div class="rounded-[1.25rem] border border-slate-200 bg-slate-50 px-4 py-4">
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Join Date</p>
+                        <div class="rounded-[1.25rem] border px-4 py-4">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-600">Join Date</p>
                             <p class="mt-2 text-lg font-bold text-slate-900">{{ $joinDate }}</p>
                         </div>
-                        <div class="rounded-[1.25rem] border border-slate-200 bg-slate-50 px-4 py-4">
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Age</p>
+                        <div class="rounded-[1.25rem] border px-4 py-4">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-600">Age</p>
                             <p class="mt-2 text-lg font-bold text-slate-900">{{ $ageDisplay ?? 'N/A' }}</p>
                         </div>
-                        <div class="rounded-[1.25rem] border border-slate-200 bg-slate-50 px-4 py-4 md:col-span-2">
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Reporting Manager</p>
+                        <div class="rounded-[1.25rem] border px-4 py-4 md:col-span-2">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-600">Reporting Manager</p>
                             <p class="mt-2 text-lg font-bold text-slate-900">Michael Chen</p>
                         </div>
                     </div>

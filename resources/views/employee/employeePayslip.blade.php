@@ -170,7 +170,7 @@
 <div data-payslip-live-message class="fixed right-5 top-5 z-[100] hidden max-w-sm rounded-[1.25rem] border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800 shadow-xl" role="status" aria-live="polite"></div>
 <div id="employee-payslip-page" class="p-4 md:p-8 space-y-8 pt-4">
 
-        <section class="employee-payslip-reveal relative overflow-hidden rounded-[2rem] border border-emerald-950/40 bg-gradient-to-br from-slate-950 via-emerald-950 to-emerald-800 p-6 text-white shadow-2xl md:p-8" style="--employee-payslip-delay: 0ms;">
+        <section class="employee-payslip-reveal relative overflow-hidden rounded-[2rem] border border-emerald-950/70 bg-[linear-gradient(135deg,_#020617_0%,_#020617_42%,_#111827_68%,_#064e3b_100%)] p-6 text-white shadow-2xl md:p-8" style="--employee-payslip-delay: 0ms;">
             <div class="absolute -right-8 -top-8 h-40 w-40 rounded-full bg-white/10 blur-3xl"></div>
             <div class="absolute bottom-0 left-1/3 h-24 w-24 rounded-full bg-emerald-300/10 blur-3xl"></div>
             <div class="relative grid gap-6 xl:grid-cols-[1.7fr_1fr] xl:items-end">

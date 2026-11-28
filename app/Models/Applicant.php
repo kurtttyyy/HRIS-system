@@ -73,6 +73,24 @@ class Applicant extends Model
         return $query->whereRaw("LOWER(TRIM(COALESCE(application_status, ''))) <> ?", ['rejected']);
     }
 
+    public function scopeSubmittedApplications($query)
+    {
+        // Imported employee document profiles have no submitted form or tracking number.
+        return $query->where(function ($query) {
+            $query->whereNull('user_id')
+                ->orWhereRaw("LOWER(TRIM(COALESCE(application_status, ''))) <> 'hired'")
+                ->orWhereRaw("TRIM(COALESCE(email, '')) <> ''")
+                ->orWhereRaw("TRIM(COALESCE(tracking_number, '')) <> ''");
+        });
+    }
+
+    public function scopeActiveHiringPipeline($query)
+    {
+        return $query->submittedApplications()
+            ->whereNotNull('open_position_id')
+            ->whereRaw("LOWER(TRIM(COALESCE(application_status, ''))) NOT IN ('hired', 'rejected')");
+    }
+
     public function position()
     {
         return $this->belongsTo(OpenPosition::class, 'open_position_id', 'id');

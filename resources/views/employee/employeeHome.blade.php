@@ -205,7 +205,7 @@
         ])
 
         <div id="employee-dashboard-page" class="space-y-8 p-4 pt-20 md:p-8">
-            <section class="employee-dashboard-reveal relative overflow-hidden rounded-[2rem] border border-emerald-950/40 bg-gradient-to-br from-slate-950 via-emerald-950 to-emerald-800 p-6 text-white shadow-2xl md:p-8" style="--employee-dashboard-delay: 0ms;">
+            <section class="employee-dashboard-reveal relative overflow-hidden rounded-[2rem] border border-emerald-950/70 bg-[linear-gradient(135deg,_#020617_0%,_#020617_42%,_#111827_68%,_#064e3b_100%)] p-6 text-white shadow-2xl md:p-8" style="--employee-dashboard-delay: 0ms;">
                 <div class="absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl"></div>
                 <div class="absolute bottom-0 right-20 h-24 w-24 rounded-full bg-emerald-300/10 blur-2xl"></div>
                 <div class="relative grid gap-6 lg:grid-cols-[1.7fr_1fr] lg:items-start">

@@ -9,6 +9,7 @@ use App\Support\PermanencyReview;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PermanencyEvaluationController extends Controller
 {
@@ -32,7 +33,7 @@ class PermanencyEvaluationController extends Controller
     {
         $this->authorizeAdmin($request);
         return view('Admin.permanencyEvaluation', [
-            'template' => PermanencyEvaluationTemplate::latest('id')->first(),
+            'template' => PermanencyEvaluationTemplate::with('employeeUser.employee')->latest('id')->first(),
             'reviewCount' => PermanencyEvaluation::count(),
         ]);
     }
@@ -67,6 +68,7 @@ class PermanencyEvaluationController extends Controller
     {
         $this->authorizeAdmin($request);
         $data = $request->validate([
+            'employee_id' => ['required', 'string', 'max:255'],
             'title' => ['required', 'string', 'max:150'],
             'instructions' => ['nullable', 'string', 'max:3000'],
             'notice_days' => ['required', 'integer', 'between:0,90'],
@@ -74,20 +76,34 @@ class PermanencyEvaluationController extends Controller
             'criteria.*.label' => ['required', 'string', 'max:150', 'distinct'],
             'criteria.*.description' => ['nullable', 'string', 'max:500'],
         ]);
+        $matches = User::query()
+            ->whereRaw("LOWER(TRIM(role)) = 'employee'")
+            ->whereRaw("LOWER(TRIM(status)) = 'approved'")
+            ->whereHas('employee', fn ($query) => $query->whereRaw('LOWER(TRIM(employee_id)) = ?', [strtolower(trim($data['employee_id']))]))
+            ->limit(2)->pluck('id');
+        if ($matches->count() !== 1) {
+            throw ValidationException::withMessages(['employee_id' => 'Enter an Employee ID that identifies exactly one approved employee.']);
+        }
+        $data['employee_user_id'] = $matches->first();
+        unset($data['employee_id']);
         $data['criteria'] = array_values($data['criteria']);
         $data['created_by'] = $request->user()->id;
         PermanencyEvaluationTemplate::create($data);
-        return redirect()->route('admin.employeeEvaluation.customize')->with('success', 'Evaluation form published for department heads.');
+        return redirect()->route('admin.employeeEvaluation.customize')->with('success', 'Evaluation form published for the selected employee.');
     }
 
     public function index(Request $request, PermanencyReview $service)
     {
         $head = $this->authorizeHead($request);
         $template = PermanencyEvaluationTemplate::latest('id')->first();
-        $employees = $template ? User::with(['employee', 'applicant.position'])
+        $employees = $template?->employee_user_id !== null ? User::with(['employee', 'applicant.position'])
+            ->whereKey($template->employee_user_id)
             ->whereRaw("LOWER(TRIM(role)) = 'employee'")
             ->whereRaw("LOWER(TRIM(status)) = 'approved'")->get()
             ->filter(fn ($employee) => $service->eligible($head, $employee, $template->notice_days))->values() : collect();
+        if ($employees->isEmpty()) {
+            $template = null;
+        }
         $reviews = PermanencyEvaluation::with('template')->whereIn('employee_user_id', $employees->pluck('id'))->get();
         return view('employee.permanencyEvaluation', compact('template', 'employees', 'reviews', 'service'));
     }
@@ -101,12 +117,10 @@ class PermanencyEvaluationController extends Controller
             User::whereKey($employee->id)->lockForUpdate()->firstOrFail();
             $template = PermanencyEvaluationTemplate::latest('id')->first();
             $teamReview = $request->routeIs('employee.employeeEvaluation.submit');
-            $sameDepartment = $head->id !== $employee->id
-                && strtolower(trim((string) $employee->role)) === 'employee'
-                && strtolower(trim((string) $employee->status)) === 'approved'
-                && $service->department($head) !== ''
-                && strcasecmp($service->department($head), $service->department($employee)) === 0;
-            abort_unless($template && ($teamReview ? $sameDepartment : $service->eligible($head, $employee, $template->notice_days)), 403);
+            abort_unless($template
+                && $template->employee_user_id !== null
+                && (int) $template->employee_user_id === (int) $employee->id
+                && ($teamReview ? $service->canReviewTeamMember($head, $employee) : $service->eligible($head, $employee, $template->notice_days)), 403);
             $due = $teamReview ? now()->toDateString() : $service->dueDate($employee)->toDateString();
             $rules = [
                 'template_id' => ['required', Rule::in([$template->id])],

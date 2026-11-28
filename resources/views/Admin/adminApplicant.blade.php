@@ -737,22 +737,6 @@
                 <input type="time" name="time" class="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm text-slate-700 outline-none focus:border-sky-300">
               </div>
 
-              <div>
-                <label class="mb-1 block text-sm font-medium text-slate-700">Duration</label>
-                <select name="duration" class="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm text-slate-700 outline-none focus:border-sky-300">
-                  <option value="5 minutes">5 minutes</option>
-                  <option value="30 minutes">30 minutes</option>
-                  <option value="45 minutes">45 minutes</option>
-                  <option value="60 minutes">60 minutes</option>
-                  <option value="90 minutes">90 minutes</option>
-                </select>
-              </div>
-
-              <div>
-                <label class="mb-1 block text-sm font-medium text-slate-700">Interviewer(s)</label>
-                <input type="text" name="interviewers" placeholder="Enter interviewer name(s)" class="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm text-slate-700 outline-none focus:border-sky-300">
-              </div>
-
               <div class="sm:col-span-2">
                 <label class="mb-1 block text-sm font-medium text-slate-700">Email Address</label>
                 <input type="email" name="email_link" id="panel_email_link" placeholder="Enter email address" class="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm text-slate-700 outline-none focus:border-sky-300">
@@ -1019,6 +1003,23 @@
       hour: 'numeric',
       minute: '2-digit'
     });
+  }
+
+  function formatInterviewEndTime(endedAt, scheduledDate) {
+    if (!endedAt) return '';
+    const ended = new Date(endedAt);
+    if (Number.isNaN(ended.getTime())) return '';
+    const timeZone = @json(config('app.timezone'));
+    const dateParts = new Intl.DateTimeFormat('en-CA', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(ended);
+    const part = type => dateParts.find(item => item.type === type)?.value;
+    const endDate = `${part('year')}-${part('month')}-${part('day')}`;
+    const options = { timeZone, hour: 'numeric', minute: '2-digit', hour12: true };
+    const time = ended.toLocaleTimeString('en-US', options);
+    return endDate === scheduledDate
+      ? `Ended at ${time}`
+      : `Ended on ${ended.toLocaleDateString('en-US', { timeZone, month: 'short', day: 'numeric', year: 'numeric' })} at ${time}`;
   }
 
   function getInterviewTimeParts(timeValue) {
@@ -1663,7 +1664,7 @@
       form.action = @json(route('admin.storeUpdatedInterview'));
       document.getElementById('panel_interview_id').value = interview.id;
       document.getElementById('panel_edit_applicant_id').value = currentApplicantId;
-      for (const name of ['interview_type', 'date', 'time', 'duration', 'interviewers', 'email_link', 'url', 'notes']) {
+      for (const name of ['interview_type', 'date', 'time', 'email_link', 'url', 'notes']) {
         const field = form.elements.namedItem(name);
         if (!field) continue;
         if (name === 'interview_type') {
@@ -2194,20 +2195,13 @@
                 </div>
               </div>
               <div class="mt-3 flex flex-wrap gap-1.5">
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                  <i class="fa-regular fa-hourglass-half text-slate-400"></i>
-                  ${item.duration || 'N/A'}
-                </span>
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                  <i class="fa-solid fa-user-group text-slate-400"></i>
-                  ${item.interviewers || 'Not set'}
-                </span>
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-700">
                   <i class="fa-regular fa-calendar text-amber-600"></i>
                   ${formatInterviewDateBadge(item.date)}
                 </span>
                 <span class="interview-state-badge ${isFinished ? '' : 'hidden'} rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-700">Finished</span>
               </div>
+              ${item.ended_at ? `<p class="mt-3 text-xs font-semibold text-emerald-700">${formatInterviewEndTime(item.ended_at, item.date)}</p>` : ''}
               <p class="interview-countdown mt-3 rounded-xl bg-indigo-50 px-3 py-2 text-xs font-semibold ${isFinished ? 'text-emerald-700' : 'text-indigo-600'}">Waiting for schedule</p>
               <div class="interview-schedule-actions mt-4 ${isFinished ? 'hidden' : 'flex'} flex-wrap gap-2">
                 <button type="button" onclick="focusInterviewForm()" class="interview-reschedule-button inline-flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-indigo-700">
@@ -2217,10 +2211,6 @@
                 <button type="button" onclick="endApplicantInterviewNow(${index})" class="interview-end-now-button hidden items-center gap-2 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
                   <i class="fa-solid fa-flag-checkered"></i>
                   End Now
-                </button>
-                <button type="button" onclick="extendApplicantInterview(${index}, 15)" class="interview-extend-button hidden items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-700 transition hover:bg-amber-100">
-                  <i class="fa-regular fa-clock"></i>
-                  +15 min
                 </button>
                 <button type="button" onclick="cancelApplicantInterview()" class="interview-cancel-button inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 transition hover:border-rose-200 hover:text-rose-600">
                   <i class="fa-solid fa-ban"></i>
@@ -2240,7 +2230,6 @@
 
       list.querySelectorAll('.interview-schedule-card').forEach((card, index) => {
         const startTime = new Date(card.dataset.startsAt);
-        const endTime = new Date(card.dataset.endsAt);
         const countdown = card.querySelector('.interview-countdown');
         const stateBadge = card.querySelector('.interview-state-badge');
         const actions = card.querySelector('.interview-schedule-actions');
@@ -2249,18 +2238,17 @@
         const cancelButton = card.querySelector('.interview-cancel-button');
         const endButton = card.querySelector('.interview-end-now-button');
         const extendButton = card.querySelector('.interview-extend-button');
-        if (!countdown || Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime())) return;
+        if (!countdown || Number.isNaN(startTime.getTime())) return;
 
         const hasStarted = now >= startTime.getTime();
         const isManuallyEnded = Boolean(interviews[index]?.ended_at);
-        const isFinished = isManuallyEnded || now >= endTime.getTime();
+        const isFinished = isManuallyEnded;
         const remainingToStart = startTime.getTime() - now;
-        const remainingToEnd = endTime.getTime() - now;
 
         countdown.textContent = isFinished
-          ? (isManuallyEnded ? 'Interview ended early. Ready for the next review step.' : 'Interview finished. Ready for the next review step.')
+          ? 'Interview finished. Ready for the next review step.'
           : hasStarted
-            ? `In progress, ends in ${formatCountdownDistance(remainingToEnd)}`
+            ? `In progress - ${formatCountdownDistance(now - startTime.getTime())} elapsed`
             : `Starts in ${formatCountdownDistance(remainingToStart)}`;
         countdown.classList.toggle('text-emerald-700', isFinished);
         countdown.classList.toggle('text-indigo-600', !isFinished);
@@ -2339,7 +2327,7 @@
 
     Swal.fire({
       title: 'End interview now?',
-      text: 'Use this when the interview finished earlier than the scheduled duration.',
+      text: 'Mark this interview as finished and unlock the next review step.',
       icon: 'question',
       showCancelButton: true,
       confirmButtonColor: '#059669',
@@ -2367,29 +2355,6 @@
           Swal.fire({ icon: 'error', title: 'Unable to end interview', text: error.message });
         });
     });
-  }
-
-  function extendApplicantInterview(index, minutes = 15) {
-    const interview = currentApplicantModalData?.interviews?.[index];
-    if (!interview?.id) return;
-
-    postInterviewTimingAction(interview.id, `/system/interview/${encodeURIComponent(interview.id)}/extend`, { minutes })
-      .then(data => {
-        const nextEndsAt = data.ends_at || interview.ends_at;
-        if (nextEndsAt && new Date(nextEndsAt).getTime() > Date.now()) {
-          unmarkCurrentInterviewFinished(interview);
-        }
-
-        syncInterviewCardState(index, {
-          duration: data.duration || interview.duration,
-          ends_at: nextEndsAt,
-          ended_at: null,
-          is_finished: nextEndsAt ? new Date(nextEndsAt).getTime() <= Date.now() : Boolean(interview.is_finished),
-        });
-      })
-      .catch(error => {
-        Swal.fire({ icon: 'error', title: 'Unable to extend interview', text: error.message });
-      });
   }
 
   function escapeApplicantHtml(value) {
@@ -2599,7 +2564,10 @@
           || ['passing document', 'completed'].includes(normalizeText(data.status))
         ) {
           showApplicantPassingDocumentPanel();
-        } else if (openInterviewPanel) {
+        } else if (
+          openInterviewPanel
+          || ['initial interview', 'final interview', 'demo teaching'].includes(normalizeText(data.status))
+        ) {
           showApplicantInterviewPanel(true);
         }
         showFlexModal('applicantModal');

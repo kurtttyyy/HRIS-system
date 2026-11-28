@@ -117,6 +117,8 @@ Route::controller(EmployeeStoreController::class)->group(function () {
     //POST
     Route::post('upload/documents', 'upload_store')->name('employee.upload_documents');
     Route::post('employee/document/folder', 'create_folder')->name('employee.document.folder.store');
+    Route::post('employee/document/folder/{folderId}/rename', 'rename_folder')->whereNumber('folderId')->name('employee.document.folder.rename');
+    Route::post('employee/document/folder/{folderId}/move', 'move_folder')->whereNumber('folderId')->name('employee.document.folder.move');
     Route::post('employee/document/folder/{folderKey}/remove', 'remove_folder')->name('employee.document.folder.remove');
     Route::post('employee/document/{id}/move', 'move_document')->name('employee.document.move');
     Route::post('employee/document/{id}/remove', 'remove_document')->name('employee.remove_document');
@@ -173,6 +175,8 @@ Route::controller(AdministratorPageController::class)->group(function () {
     Route::get('system/show/position/{id}', 'display_show_position')->name('admin.adminShowPosition');
     Route::get('system/employee/overview', 'display_overview')->name('admin.adminEmployeeOverview');
     Route::get('system/employee/{id}/documents', 'employee_documents')->name('admin.employeeDocuments');
+    Route::patch('system/employee/{employeeId}/documents/{document}/move', 'move_employee_document')->name('admin.employeeDocuments.move');
+    Route::delete('system/employee/{employeeId}/documents/{document}', 'delete_employee_document')->name('admin.employeeDocuments.delete');
     Route::get('system/create/position', 'display_create_position')->name('admin.adminCreatePosition');
 
     //PersonalDetail
@@ -200,6 +204,7 @@ Route::controller(AdministratorStoreController::class)->group(function () {
     Route::post('system/communication/send', 'send_communication_message')->name('admin.communication.send');
     Route::post('system/employee/document', 'store_document')->name('admin.addDocument');
     Route::post('system/employee/insert/upload', 'store_employee_import_file')->name('admin.employeeImport.upload');
+    Route::post('system/employee/insert/folder', 'store_employee_document_folder')->name('admin.employeeImport.folder');
     Route::post('system/applicant/document/{document}/reviewed', 'mark_applicant_document_reviewed')->name('admin.applicantDocument.reviewed');
     Route::post('system/applicant/{applicant}/document-notice', 'save_applicant_document_notice')->name('admin.adminApplicant.documentNotice');
     Route::post('system/payslip/upload', 'store_payslip_file')->name('admin.uploadPayslipFile');

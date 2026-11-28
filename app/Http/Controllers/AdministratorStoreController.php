@@ -328,8 +328,7 @@ class AdministratorStoreController extends Controller
             'interview_type' => 'required',
             'date' => 'required|date',
             'time' => 'required|date_format:H:i',
-            'duration' => 'required',
-            'interviewers' => 'required',
+            'interviewers' => 'nullable|string|max:255',
             'email_link' => 'required',
             'url' => 'nullable',
             'notes' => 'nullable',
@@ -384,9 +383,9 @@ class AdministratorStoreController extends Controller
                 'interview_type' => $attrs['interview_type'],
                 'date' => $attrs['date'],
                 'time' => $attrs['time'],
-                'duration' => $attrs['duration'],
+                'duration' => 'Until ended',
                 'ended_at' => null,
-                'interviewers' => $attrs['interviewers'],
+                'interviewers' => $attrs['interviewers'] ?? '',
                 'email_link' => $attrs['email_link'],
                 'url' => $attrs['url'],
                 'notes' => $attrs['notes'],
@@ -621,6 +620,102 @@ class AdministratorStoreController extends Controller
         return back()->with('success', 'Payslip file uploaded successfully.');
     }
 
+    public function store_employee_document_folder(Request $request)
+    {
+        $attrs = $request->validate([
+            'documents' => 'required|array|min:1|max:10',
+            'documents.*' => 'required|file|mimes:pdf,doc,docx,xls,xlsx,csv,jpg,jpeg,png,webp|max:10240',
+            'paths' => 'required|array|min:1|max:10',
+            'paths.*' => 'required|string|max:2000',
+        ]);
+        $index = [];
+        $employees = User::with('applicant')->where('role', 'Employee')->get();
+        foreach ($employees as $user) {
+            foreach (\App\Support\EmployeeDocumentFolder::employeeKeys((string) $user->first_name, $user->middle_name, (string) $user->last_name) as $key) {
+                if ($key !== '') $index[$key][$user->id] = $user;
+            }
+        }
+        $stored = $skipped = 0;
+        $employeeResults = [];
+        $issues = [];
+        $reasons = ['structure' => 0, 'unmatched' => 0, 'ambiguous' => 0, 'duplicate' => 0];
+        foreach ($attrs['documents'] as $i => $file) {
+            $meta = \App\Support\EmployeeDocumentFolder::parse($attrs['paths'][$i] ?? '');
+            $matches = [];
+            foreach ($meta['candidates'] ?? [] as $candidate) {
+                foreach (\App\Support\EmployeeDocumentFolder::candidateKeys($candidate) as $key) {
+                    foreach ($index[$key] ?? [] as $id => $user) $matches[$id] = $user;
+                }
+            }
+            if (!$meta || count($matches) !== 1) {
+                $reason = !$meta ? 'structure' : (count($matches) ? 'ambiguous' : 'unmatched');
+                $reasons[$reason]++;
+                $issues[] = [
+                    'path' => $attrs['paths'][$i] ?? '',
+                    'reason' => $reason,
+                    'message' => match ($reason) {
+                        'structure' => 'School year, semester, or numbered document category was not recognized. Check the folder structure and category spelling.',
+                        'ambiguous' => 'More than one employee matches. Use the full employee name, including the middle name.',
+                        default => 'Employee name does not match a system record. Check the folder name against the employee profile.',
+                    },
+                    'suggestions' => $reason === 'unmatched'
+                        ? \App\Support\EmployeeDocumentFolder::suggestedEmployees($meta['candidates'], $employees)
+                        : [],
+                ];
+                $skipped++;
+                continue;
+            }
+            $user = reset($matches);
+            $employeeResults[$user->id] ??= ['id' => $user->id, 'stored' => 0, 'existing' => 0];
+            $applicant = $user->applicant;
+            if (!$applicant) {
+                $this->ensureImportedEmployeeApplicantRecord($user, (string) $user->first_name, $user->middle_name, (string) $user->last_name, null, null);
+                $applicant = $user->fresh()->applicant;
+            }
+            if (!$applicant) {
+                return response()->json(['message' => 'A matched employee has no document profile. Please complete their employee profile before uploading.'], 422);
+            }
+            $category = \App\Support\EmployeeDocumentFolder::CATEGORIES[$meta['category']];
+            $folderName = $meta['category'].' '.$category;
+            $folderKey = 'required-'.str_pad((string) $meta['category'], 2, '0', STR_PAD_LEFT);
+            $directory = 'uploads/applicant-documents/'.$applicant->id.'/'.$folderKey.'/'.$meta['year'].'/'.Str::slug($meta['semester']);
+            $filename = $meta['year'].' '.$meta['semester'].' - '.basename(str_replace('\\', '/', $file->getClientOriginalName()));
+            // Match file contents within this employee, category and semester, including older imports.
+            $contentHash = hash_file('sha256', $file->getRealPath());
+            $duplicate = ApplicantDocument::where('applicant_id', $applicant->id)
+                ->where('type', $category)
+                ->where('filepath', 'like', $directory.'/%')
+                ->get()->contains(function ($document) use ($contentHash) {
+                    $disk = Storage::disk('public');
+                    return $disk->exists($document->filepath)
+                        && hash_file('sha256', $disk->path($document->filepath)) === $contentHash;
+                });
+            if ($duplicate) {
+                $employeeResults[$user->id]['existing']++;
+                $skipped++;
+                $reasons['duplicate']++;
+                continue;
+            }
+            // Independent of the selected root folder, filename, or employee name formatting.
+            $targetName = $contentHash.'.'.strtolower($file->getClientOriginalExtension());
+            $storedPath = $file->storeAs($directory, $targetName, 'public');
+            if (!$storedPath) return response()->json(['message' => 'A document could not be stored. Please retry.'], 500);
+            DB::transaction(function () use ($applicant, $folderName, $folderKey, $category, $filename, $storedPath, $file) {
+                ApplicantDocument::firstOrCreate([
+                    'applicant_id' => $applicant->id, 'type' => '__FOLDER__', 'filepath' => 'system/folders/'.$folderKey,
+                ], ['filename' => $folderName, 'mime_type' => 'inode/directory', 'size' => 0]);
+                ApplicantDocument::updateOrCreate([
+                    'applicant_id' => $applicant->id, 'filepath' => $storedPath,
+                ], ['type' => $category, 'filename' => $filename, 'mime_type' => $file->getMimeType(), 'size' => $file->getSize()]);
+                $this->clearMatchingRequiredDocumentMeta((int) $applicant->id, $category);
+                $this->clearDocumentNoticeIfNoRequiredDocuments((int) $applicant->id);
+            });
+            $stored++;
+            $employeeResults[$user->id]['stored']++;
+        }
+        return response()->json(['stored' => $stored, 'skipped' => $skipped, 'reasons' => $reasons, 'employees' => array_values($employeeResults), 'issues' => $issues]);
+    }
+
     public function store_employee_import_file(Request $request)
     {
         $attrs = $request->validate([
@@ -633,13 +728,6 @@ class AdministratorStoreController extends Controller
         }
 
         $originalName = $file->getClientOriginalName();
-        $expectedBaseName = '201-file-'.Carbon::now('Asia/Manila')->format('M-Y');
-        $uploadedBaseName = pathinfo($originalName, PATHINFO_FILENAME);
-        if (strcasecmp($uploadedBaseName, $expectedBaseName) !== 0) {
-            return back()->withErrors([
-                'employee_file' => "Invalid filename. Rename the file to {$expectedBaseName}.xlsx or {$expectedBaseName}.csv.",
-            ]);
-        }
 
         try {
             $extension = strtolower((string) $file->getClientOriginalExtension());
@@ -2824,8 +2912,7 @@ class AdministratorStoreController extends Controller
             'interview_type' => 'required',
             'date' => 'required|date',
             'time' => 'required|date_format:H:i,H:i:s',
-            'duration' => 'required',
-            'interviewers' => 'required',
+            'interviewers' => 'nullable|string|max:255',
             'email_link' => 'required',
             'url' => 'nullable',
             'notes' => 'nullable',
@@ -2876,9 +2963,9 @@ class AdministratorStoreController extends Controller
             'interview_type' => $attrs['interview_type'],
             'date' => $attrs['date'],
             'time' => $attrs['time'],
-            'duration' => $attrs['duration'],
+            'duration' => 'Until ended',
             'ended_at' => null,
-            'interviewers' => $attrs['interviewers'],
+            'interviewers' => $attrs['interviewers'] ?? $interview->interviewers,
             'email_link' => $attrs['email_link'],
             'url' => $attrs['url'],
             'notes' => $attrs['notes'],
@@ -3000,18 +3087,7 @@ class AdministratorStoreController extends Controller
 
     private function interviewIsFinished(Interviewer $interview): bool
     {
-        if ($interview->ended_at) {
-            return true;
-        }
-
-        if (!$interview->date || !$interview->time) {
-            return false;
-        }
-
-        $start = Carbon::parse($interview->date->toDateString().' '.$interview->time);
-        $end = (clone $start)->addMinutes($this->durationToMinutes($interview->duration));
-
-        return now()->gte($end);
+        return (bool) $interview->ended_at;
     }
 
     private function durationToMinutes(?string $duration): int

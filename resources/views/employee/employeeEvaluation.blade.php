@@ -26,53 +26,54 @@
                 <section class="rounded-3xl bg-white p-6">Evaluation forms are available to approved department heads.</section>
             @else
                 @if (!$evaluationTemplate)
-                    <section class="rounded-3xl bg-white p-6"><h2 class="text-xl font-bold">Evaluation form coming soon</h2><p class="mt-2 text-slate-500">The admin has not published evaluation questions yet.</p></section>
+                    <section class="rounded-3xl bg-white p-6"><h2 class="text-xl font-bold">No evaluation form available</h2><p class="mt-2 text-slate-500">Published evaluations for your department appear here.</p></section>
                 @else
                     <section class="rounded-3xl bg-white p-6"><h2 class="text-xl font-bold">{{ $evaluationTemplate->title }}</h2><p class="mt-2 whitespace-pre-wrap text-sm text-slate-600">{{ $evaluationTemplate->instructions }}</p><p class="mt-3 text-sm text-slate-500">{{ count($evaluationTemplate->criteria) }} questions · Rate each answer from 1 (Poor) to 5 (Excellent).</p></section>
                 @endif
-                <h2 class="text-xl font-bold">Employees Under You</h2>
-                @forelse ($evaluationEmployees as $employee)
-                    @php
-                        $retry = (int) old('employee_id') === $employee['id'];
-                        $review = $evaluationReviews->first(fn ($item) => (int) $item->employee_user_id === (int) $employee['id']);
-                    @endphp
+                @if ($assignedEmployee && !$evaluationReviews->contains('employee_user_id', $assignedEmployee['id']))
+                    @php($retry = (int) old('employee_id') === $assignedEmployee['id'])
+                    <h2 class="text-xl font-bold">Assigned evaluation</h2>
                     <details class="rounded-3xl border border-slate-200 bg-white p-6" @if ($retry) open @endif>
                         <summary class="cursor-pointer">
-                            <span class="text-lg font-bold">{{ $employee['name'] }}</span>
-                            <span class="ml-2 text-sm font-semibold text-emerald-700">{{ $review ? ($review->created_at->isToday() ? 'Submitted today' : 'Submitted '.$review->created_at->format('M j, Y')) : 'Start evaluation' }}</span>
-                            <span class="mt-2 block text-sm text-slate-500">{{ $employee['position'] }} · {{ $employee['employee_id'] }}</span>
+                            <span class="text-lg font-bold">{{ $assignedEmployee['name'] }}</span>
+                            <span class="ml-2 text-sm font-semibold text-emerald-700">Start evaluation</span>
+                            <span class="mt-2 block text-sm text-slate-500">{{ $assignedEmployee['position'] }} ? Employee ID: {{ $assignedEmployee['employee_id'] }}</span>
                         </summary>
-                        <div class="mt-5 space-y-5">
-                            @if ($review)
-                                <h3 class="font-bold">Submitted evaluation</h3>
+                        <form method="POST" action="{{ route('employee.employeeEvaluation.submit', $assignedEmployee['id']) }}" class="mt-5 space-y-5">
+                            @csrf
+                            <input type="hidden" name="template_id" value="{{ $evaluationTemplate->id }}">
+                            <input type="hidden" name="employee_id" value="{{ $assignedEmployee['id'] }}">
+                            @include('components.evaluationRatingTable', [
+                                'ratingCriteria' => $evaluationTemplate->criteria,
+                                'ratingReview' => null,
+                            ])
+                            <label class="block font-semibold">Recommendation<select required name="recommendation" class="mt-2 w-full rounded-xl border border-slate-300 p-3"><option value="">Select a recommendation</option>@foreach (['recommend_permanent' => 'Recommend permanent appointment', 'extend_probation' => 'Recommend extending probation', 'not_recommended' => 'Do not recommend permanent appointment'] as $value => $label)<option value="{{ $value }}" @selected($retry && old('recommendation') === $value)>{{ $label }}</option>@endforeach</select></label>
+                            <label class="block font-semibold">Comments <span class="text-sm font-normal text-slate-500">(optional)</span><textarea name="comments" maxlength="5000" rows="4" placeholder="Add feedback if you wish." class="mt-2 w-full rounded-xl border border-slate-300 p-3">{{ $retry ? old('comments') : '' }}</textarea></label>
+                            <button type="submit" class="rounded-xl bg-emerald-700 px-5 py-3 font-semibold text-white hover:bg-emerald-800">Submit evaluation to HR</button>
+                        </form>
+                    </details>
+                @endif
+
+                @if ($evaluationReviews->isNotEmpty())
+                    <h2 class="text-xl font-bold">Evaluation history</h2>
+                    @foreach ($evaluationReviews as $review)
+                        @php($employee = $employeesById->get($review->employee_user_id))
+                        <details class="rounded-3xl border border-slate-200 bg-white p-6">
+                            <summary class="cursor-pointer">
+                                <span class="text-lg font-bold">{{ $employee['name'] }}</span>
+                                <span class="ml-2 text-sm font-semibold text-emerald-700">{{ $review->created_at->isToday() ? 'Submitted today' : 'Submitted '.$review->created_at->format('M j, Y') }}</span>
+                                <span class="mt-2 block text-sm text-slate-500">{{ $review->template->title }} ? Employee ID: {{ $employee['employee_id'] }}</span>
+                            </summary>
+                            <div class="mt-5 space-y-5">
                                 @include('components.evaluationRatingTable', [
                                     'ratingCriteria' => $review->template->criteria,
                                     'ratingReview' => $review,
                                 ])
                                 @include('components.permanencyReviewDetails', ['showRatingBreakdown' => false])
-                            @elseif ($evaluationTemplate)
-                                <form method="POST" action="{{ route('employee.employeeEvaluation.submit', $employee['id']) }}" class="space-y-5">
-                                    @csrf
-                                    <input type="hidden" name="template_id" value="{{ $evaluationTemplate->id }}">
-                                    <input type="hidden" name="employee_id" value="{{ $employee['id'] }}">
-                                    @include('components.evaluationRatingTable', [
-                                        'ratingCriteria' => ($review?->template ?? $evaluationTemplate)->criteria,
-                                        'ratingReview' => $review,
-                                    ])
-                                    @if (!$review)
-                                        <label class="block font-semibold">Recommendation<select required name="recommendation" class="mt-2 w-full rounded-xl border border-slate-300 p-3"><option value="">Select a recommendation</option>@foreach (['recommend_permanent' => 'Recommend permanent appointment', 'extend_probation' => 'Recommend extending probation', 'not_recommended' => 'Do not recommend permanent appointment'] as $value => $label)<option value="{{ $value }}" @selected($retry && old('recommendation') === $value)>{{ $label }}</option>@endforeach</select></label>
-                                        <label class="block font-semibold">Comments <span class="text-sm font-normal text-slate-500">(optional)</span><textarea name="comments" maxlength="5000" rows="4" placeholder="Add feedback if you wish." class="mt-2 w-full rounded-xl border border-slate-300 p-3">{{ $retry ? old('comments') : '' }}</textarea></label>
-                                        <button type="submit" class="rounded-xl bg-emerald-700 px-5 py-3 font-semibold text-white hover:bg-emerald-800">Submit evaluation to HR</button>
-                                    @endif
-                                </form>
-                            @else
-                                <p class="text-sm text-slate-500">Questions will appear here after the admin publishes an evaluation form.</p>
-                            @endif
-                        </div>
-                    </details>
-                @empty
-                    <section class="rounded-3xl bg-white p-6">No employees are assigned under this department yet.</section>
-                @endforelse
+                            </div>
+                        </details>
+                    @endforeach
+                @endif
             @endif
             </div>
         </div>

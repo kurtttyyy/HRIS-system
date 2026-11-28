@@ -90,10 +90,10 @@
     }
   }
 </style>
-<div x-show="tab === 'performance'" x-transition class="employee-performance-tab p-6 space-y-6">
+<div x-show="tab === 'performance'" x-transition class="employee-performance-tab space-y-4 p-4 sm:p-6">
 
   <!-- Metric Cards -->
-  <div class="employee-performance-metrics grid grid-cols-1 sm:grid-cols-4 gap-4">
+  <div class="employee-performance-metrics grid grid-cols-2 gap-3 md:grid-cols-4">
 
     <!-- Overall Rating -->
     <div class="bg-blue-600 text-white rounded-xl p-5 flex flex-col gap-2">
@@ -142,7 +142,7 @@
   </div>
 
   <!-- Performance Reviews Section -->
-  <section class="employee-performance-section bg-white rounded-xl p-6 shadow-sm space-y-6">
+  <section class="employee-performance-section employee-profile-section-card rounded-2xl p-4 sm:p-5 space-y-6">
 
     <h3 class="font-semibold text-lg mb-4 flex items-center gap-2">
       <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -153,7 +153,7 @@
 
     <!-- Review 1 -->
     <article class="border border-gray-200 rounded-lg p-4 space-y-2">
-      <header class="flex justify-between items-center">
+      <header class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 class="font-semibold">Q4 2024 Review</h4>
           <time class="text-xs text-gray-500">December 15, 2024</time>
@@ -163,7 +163,7 @@
       <p class="text-gray-700 text-sm">
         Consistently exceeded expectations. Strong leadership in project delivery and excellent collaboration with team members.
       </p>
-      <div class="text-xs text-gray-500 flex gap-4">
+      <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
         <span>Technical Skills: <strong>5/5</strong></span>
         <span>Communication: <strong>4.5/5</strong></span>
         <span>Teamwork: <strong>5/5</strong></span>
@@ -172,7 +172,7 @@
 
     <!-- Review 2 -->
     <article class="border border-gray-200 rounded-lg p-4 space-y-2">
-      <header class="flex justify-between items-center">
+      <header class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 class="font-semibold">Q3 2024 Review</h4>
           <time class="text-xs text-gray-500">September 15, 2024</time>
@@ -182,7 +182,7 @@
       <p class="text-gray-700 text-sm">
         Met all objectives and demonstrated strong problem-solving abilities. Continues to develop leadership skills.
       </p>
-      <div class="text-xs text-gray-500 flex gap-4">
+      <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
         <span>Technical Skills: <strong>4.5/5</strong></span>
         <span>Communication: <strong>4/5</strong></span>
         <span>Teamwork: <strong>4.5/5</strong></span>
@@ -191,7 +191,7 @@
 
     <!-- Review 3 -->
     <article class="border border-gray-200 rounded-lg p-4 space-y-2">
-      <header class="flex justify-between items-center">
+      <header class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 class="font-semibold">Q2 2024 Review</h4>
           <time class="text-xs text-gray-500">June 15, 2024</time>
@@ -201,7 +201,7 @@
       <p class="text-gray-700 text-sm">
         Outstanding performance across all metrics. Successfully led multiple high-priority projects to completion.
       </p>
-      <div class="text-xs text-gray-500 flex gap-4">
+      <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
         <span>Technical Skills: <strong>5/5</strong></span>
         <span>Communication: <strong>4.5/5</strong></span>
         <span>Teamwork: <strong>5/5</strong></span>
@@ -211,7 +211,7 @@
   </section>
 
   <!-- Goals & Objectives Section -->
-  <section class="employee-performance-section bg-white rounded-xl p-6 shadow-sm space-y-5">
+  <section class="employee-performance-section employee-profile-section-card rounded-2xl p-4 sm:p-5 space-y-5">
 
     <h3 class="font-semibold text-lg mb-4 flex items-center gap-2">
       <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">

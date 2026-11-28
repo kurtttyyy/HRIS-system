@@ -131,24 +131,17 @@ class EmployeePageController extends Controller
                     ->values();
 
                 $accessibleApplicantIds = $this->documentAccessibleApplicantIds($applicant);
-                $uploadedDocumentTypesNormalized = ApplicantDocument::query()
+                $uploadedDocuments = ApplicantDocument::query()
                     ->whereIn('applicant_id', $accessibleApplicantIds)
                     ->where('type', 'not like', $requiredPrefix.'%')
                     ->where('type', '!=', $noticeType)
                     ->where('type', '!=', $folderType)
-                    ->get()
-                    ->map(fn ($doc) => $this->normalizeDocumentLabel((string) ($doc->type ?: $doc->filename)))
-                    ->filter()
-                    ->unique()
-                    ->values();
+                    ->get();
 
-                $missingDocumentCount = (int) $requiredDocuments
-                    ->filter(function ($required) use ($uploadedDocumentTypesNormalized) {
-                        return !$uploadedDocumentTypesNormalized->contains(
-                            $this->normalizeDocumentLabel((string) $required)
-                        );
-                    })
-                    ->count();
+                $missingDocumentCount = \App\Support\EmployeeDocumentFolder::missingRequirements(
+                    $requiredDocuments,
+                    \App\Support\EmployeeDocumentFolder::uploadedRequirementKeys($uploadedDocuments)
+                )->count();
             }
         }
         if ($missingDocumentCount > 0) {
@@ -342,10 +335,13 @@ class EmployeePageController extends Controller
         }
 
         $departmentName = $this->resolveEmployeeDepartmentName($user);
-        $isDepartmentHead = strtolower(trim((string) ($user->department_head ?? ''))) === 'approved';
+        $isDepartmentHead = strtolower(trim((string) $user->role)) === 'employee'
+            && strtolower(trim((string) $user->status)) === 'approved'
+            && strtolower(trim((string) $user->department_head)) === 'approved';
         $evaluationEmployees = collect();
+        $evaluationTemplate = \App\Models\PermanencyEvaluationTemplate::latest('id')->first();
 
-        if ($isDepartmentHead) {
+        if ($isDepartmentHead && $this->resolveEmployeeDepartmentName($user, '') !== '') {
             $evaluationEmployees = User::with(['employee', 'applicant.position'])
                 ->whereRaw("LOWER(TRIM(COALESCE(role, ''))) = ?", ['employee'])
                 ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = ?", ['approved'])
@@ -371,15 +367,25 @@ class EmployeePageController extends Controller
                 ->values();
         }
 
+        $employeesById = $evaluationEmployees->keyBy('id');
+        $evaluationReviews = \App\Models\PermanencyEvaluation::with('template')
+            ->whereIn('employee_user_id', $employeesById->keys())->latest()->orderByDesc('id')->get();
+        $assignedEmployee = $evaluationTemplate?->employee_user_id === null
+            ? null
+            : $employeesById->get($evaluationTemplate->employee_user_id);
+        if ($assignedEmployee === null) {
+            $evaluationTemplate = null;
+        }
+
         return view('employee.employeeEvaluation', [
             'user' => $user,
             'notifications' => 0,
             'departmentName' => $departmentName,
             'isDepartmentHead' => $isDepartmentHead,
-            'evaluationEmployees' => $evaluationEmployees,
-            'evaluationTemplate' => \App\Models\PermanencyEvaluationTemplate::latest('id')->first(),
-            'evaluationReviews' => \App\Models\PermanencyEvaluation::with('template')
-                ->whereIn('employee_user_id', $evaluationEmployees->pluck('id'))->latest()->get(),
+            'employeesById' => $employeesById,
+            'assignedEmployee' => $assignedEmployee,
+            'evaluationTemplate' => $evaluationTemplate,
+            'evaluationReviews' => $evaluationReviews,
         ]);
     }
 
@@ -1039,11 +1045,7 @@ class EmployeePageController extends Controller
     }
 
     public function display_document(){
-        $user_id = Auth::id();
-        $applicant = Applicant::where('user_id', $user_id)
-                                ->where('application_status','Hired')
-                                ->latest('id')
-                                ->first();
+        $applicant = Auth::user()?->applicant;
 
         $documents = collect();
         $allDocuments = collect();
@@ -1076,10 +1078,13 @@ class EmployeePageController extends Controller
                 ->get();
             $folders = $storedItems
                 ->filter(fn (ApplicantDocument $document) => $this->isFolderDocument($document))
-                ->map(function (ApplicantDocument $document) use ($storedItems) {
+                ->map(function (ApplicantDocument $document) use ($storedItems, $applicant) {
                     $folderKey = $this->folderKeyFromFolderDocument($document);
 
                     return [
+                        'id' => (int) $document->id,
+                        'parent_id' => $document->parent_folder_id === null ? null : (int) $document->parent_folder_id,
+                        'owned' => (int) $document->applicant_id === (int) $applicant->id,
                         'key' => $folderKey,
                         'name' => trim((string) $document->filename),
                         'count' => $storedItems
@@ -1133,29 +1138,17 @@ class EmployeePageController extends Controller
                 ->all();
             $documentNotice = (string) ($requiredConfig['document_notice'] ?? '');
 
-            $uploadedDocumentTypesNormalized = $allDocuments
-                ->map(function ($doc) {
-                    return $this->normalizeDocumentLabel((string) ($doc->type ?: $doc->filename));
-                })
-                ->filter()
-                ->unique()
-                ->values();
-
-            $missingDocuments = collect($requiredDocuments)
-                ->filter(function ($required) use ($uploadedDocumentTypesNormalized) {
-                    return !$uploadedDocumentTypesNormalized->contains(
-                        $this->normalizeDocumentLabel((string) $required)
-                    );
-                })
-                ->values()
-                ->all();
+            $missingDocuments = \App\Support\EmployeeDocumentFolder::missingRequirements(
+                $requiredDocuments,
+                \App\Support\EmployeeDocumentFolder::uploadedRequirementKeys($allDocuments)
+            )->all();
 
             if (empty($missingDocuments)) {
                 $documentNotice = '';
             }
         }
 
-        return view('employee.employeeDocument', compact(
+        $view = view('employee.employeeDocument', compact(
             'documents',
             'folders',
             'allDocuments',
@@ -1167,15 +1160,18 @@ class EmployeePageController extends Controller
             'selectedFolderKey',
             'activeFolderLabel'
         ));
+
+        if (request()->boolean('refresh_workspace')) {
+            return response($view->fragment('document-workspace'))
+                ->header('Cache-Control', 'private, no-store');
+        }
+
+        return $view;
     }
 
     public function view_document($id)
     {
-        $userId = Auth::id();
-        $applicant = Applicant::where('user_id', $userId)
-            ->where('application_status', 'Hired')
-            ->latest('id')
-            ->first();
+        $applicant = Auth::user()?->applicant;
 
         if (!$applicant) {
             abort(403);
@@ -1214,25 +1210,30 @@ class EmployeePageController extends Controller
                 default => 'application/octet-stream',
             };
         }
-        return Response::file($absolutePath, [
+        $inlineTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/plain'];
+        $headers = [
             'Content-Type' => $mimeType,
-            'Content-Disposition' => 'inline; filename="'.$fileName.'"',
             'X-Content-Type-Options' => 'nosniff',
             'X-Frame-Options' => 'SAMEORIGIN',
             'Content-Security-Policy' => "frame-ancestors 'self'",
             'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
             'Pragma' => 'no-cache',
             'Expires' => '0',
-        ]);
+        ];
+
+        $fileName = basename(str_replace('\\', '/', $fileName)) ?: 'Document';
+        if (!in_array($mimeType, $inlineTypes, true)) {
+            $headers['Content-Type'] = 'application/octet-stream';
+
+            return Response::download($absolutePath, $fileName, $headers);
+        }
+
+        return Response::download($absolutePath, $fileName, $headers, 'inline');
     }
 
     public function display_document_preview($id)
     {
-        $userId = Auth::id();
-        $applicant = Applicant::where('user_id', $userId)
-            ->where('application_status', 'Hired')
-            ->latest('id')
-            ->first();
+        $applicant = Auth::user()?->applicant;
 
         if (!$applicant) {
             abort(403);

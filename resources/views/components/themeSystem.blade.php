@@ -1,11 +1,21 @@
+@php
+    $themeAccountId = auth()->id();
+    $themeStorageKey = $themeAccountId === null ? null : 'hris-color-theme:account:'.$themeAccountId;
+@endphp
+
 <link rel="stylesheet" href="{{ asset('css/reference-theme.css') }}?v={{ filemtime(public_path('css/reference-theme.css')) }}">
 <script>
     (() => {
-        const savedTheme = localStorage.getItem('hris-color-theme');
-        const theme = savedTheme === 'dark' || savedTheme === 'light'
-            ? savedTheme
-            : 'light';
-        document.documentElement.dataset.theme = theme;
+        const storageKey = @json($themeStorageKey);
+        let savedTheme = null;
+        if (storageKey) {
+            try {
+                savedTheme = localStorage.getItem(storageKey);
+            } catch {
+                // Theme switching still works for the current page if storage is unavailable.
+            }
+        }
+        document.documentElement.dataset.theme = savedTheme === 'dark' ? 'dark' : 'light';
     })();
 </script>
 
@@ -112,10 +122,17 @@
         if (window.hrisThemeReady) return;
         window.hrisThemeReady = true;
 
-        const applyTheme = (theme) => {
+        const storageKey = @json($themeStorageKey);
+        const applyTheme = (theme, savePreference = true) => {
             const nextTheme = theme === 'dark' ? 'dark' : 'light';
             document.documentElement.dataset.theme = nextTheme;
-            localStorage.setItem('hris-color-theme', nextTheme);
+            if (savePreference && storageKey) {
+                try {
+                    localStorage.setItem(storageKey, nextTheme);
+                } catch {
+                    // The page already reflects the selected theme.
+                }
+            }
             document.querySelectorAll('[data-theme-toggle]').forEach((toggle) => {
                 const isDark = nextTheme === 'dark';
                 toggle.setAttribute('aria-checked', String(isDark));
@@ -133,7 +150,7 @@
             applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
         });
         document.addEventListener('DOMContentLoaded', () => {
-            applyTheme(document.documentElement.dataset.theme || 'light');
+            applyTheme(document.documentElement.dataset.theme || 'light', false);
         }, { once: true });
     })();
 </script>

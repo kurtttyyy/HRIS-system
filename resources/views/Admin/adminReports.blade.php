@@ -10,6 +10,82 @@
     body { font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif; transition: margin-left 0.3s ease; }
     main { transition: margin-left 0.3s ease; }
     aside ~ main { margin-left: 16rem; }
+    .report-hero-scene {
+      width: clamp(6rem, 15vw, 13rem);
+      height: 8rem;
+      display: grid;
+      place-items: center;
+      perspective: 550px;
+      pointer-events: none;
+    }
+    .report-hero-chart {
+      width: 80%;
+      height: 70%;
+      display: flex;
+      align-items: end;
+      justify-content: space-evenly;
+      padding: 14px 10px;
+      border: 1px solid #59cdb7;
+      border-radius: 12px;
+      background: linear-gradient(145deg, #164e57, #072b36);
+      box-shadow: -5px 6px 0 #092d38, -12px 18px 25px rgb(1 12 24 / 45%);
+      transform-style: preserve-3d;
+      animation: report-chart-float 5s ease-in-out infinite;
+    }
+    .report-hero-bar {
+      position: relative;
+      width: 14%;
+      height: var(--report-hero-bar-height);
+      background: linear-gradient(#9fffe0, #168879);
+      transform: translateZ(12px);
+      animation: report-hero-bar-pulse 3.7s ease-in-out infinite;
+    }
+    .report-hero-bar:nth-child(2) {
+      animation-duration: 4.3s;
+      animation-delay: -1.7s;
+    }
+    .report-hero-bar:nth-child(3) {
+      animation-duration: 5.1s;
+      animation-delay: -3.4s;
+    }
+    .report-hero-bar:nth-child(4) {
+      animation-duration: 4.7s;
+      animation-delay: -2.9s;
+    }
+    @keyframes report-hero-bar-pulse {
+      0%, 100% { height: var(--report-hero-bar-height); }
+      24% { height: 75%; }
+      53% { height: 30%; }
+      78% { height: 94%; }
+    }
+    .report-hero-bar::before,
+    .report-hero-bar::after {
+      content: "";
+      position: absolute;
+    }
+    .report-hero-bar::before {
+      inset: -5px 0 auto;
+      height: 5px;
+      background: #d1fae5;
+      transform: skewX(-40deg);
+      transform-origin: bottom;
+    }
+    .report-hero-bar::after {
+      inset: 0 auto 0 100%;
+      width: 4px;
+      background: linear-gradient(#55c9ad, #105651);
+      transform: skewY(-50deg);
+      transform-origin: left;
+    }
+    @keyframes report-chart-float {
+      50% { transform: translateY(-8px); }
+    }
+    .report-hero-chart.report-motion-paused,
+    .report-hero-chart.report-motion-paused .report-hero-bar { animation-play-state: paused; }
+    @media (prefers-reduced-motion: reduce), print {
+      .report-hero-chart,
+      .report-hero-bar { animation: none; }
+    }
     .report-card { transition: transform 220ms ease, box-shadow 220ms ease; }
     .report-card:hover { transform: translateY(-3px); box-shadow: 0 22px 48px rgba(15, 23, 42, 0.10); }
     @keyframes report-icon-float {
@@ -259,18 +335,21 @@
     @include('components.adminHeader.reportsHeader')
 
     @php
-      $maxDepartment = max((int) ($departmentCounts->max() ?? 0), 1);
       $maxVolume = max((int) ($recordVolume->max() ?? 0), 1);
       $maxLeaveDays = max((float) ($leaveTypeDays->max() ?? 0), 1);
       $totalLeaveStatuses = max((int) $leaveStatusCounts->sum(), 1);
       $totalResignationStatuses = max((int) $resignationStatusCounts->sum(), 1);
       $payrollProcessedPercent = $totalEmployees > 0 ? round(($employeesWithPayslips / $totalEmployees) * 100) : 0;
-      $maxJoinYear = max((int) ($joinYearCounts->max() ?? 0), 1);
-      $joinYearPoints = $joinYearCounts->values()->map(function ($count, $index) use ($maxJoinYear) {
-        $x = 28 + ($index * 52);
-        $y = 158 - (((float) $count / $maxJoinYear) * 118);
-        return $x.','.$y;
-      })->implode(' ');
+      $joinYearStep = max(1, (int) ceil($joinYearCounts->max() / 4));
+      $joinYearPoints = [];
+      foreach ($joinYearCounts as $year => $count) {
+        $joinYearPoints[$year] = [
+          'x' => 48 + count($joinYearPoints) * 58,
+          'y' => 188 - ($count / ($joinYearStep * 4)) * 144,
+          'count' => $count,
+        ];
+      }
+      $joinYearLine = collect($joinYearPoints)->map(fn ($point) => $point['x'].','.$point['y'])->implode(' ');
     @endphp
 
     <div id="admin-reports-page" class="min-w-0 space-y-6 p-4 pt-20 md:p-8">
@@ -296,8 +375,8 @@
       <section class="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         <div class="report-card rounded-2xl border border-white bg-white p-5 shadow-sm">
           <div class="flex items-center justify-between"><span class="grid h-11 w-11 place-items-center rounded-xl bg-sky-100 text-sky-700"><i class="fa-solid fa-users"></i></span><span class="rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700">Employees</span></div>
-          <p class="mt-5 text-3xl font-black text-slate-950">{{ number_format($totalEmployees) }}</p>
-          <p class="mt-1 text-sm font-semibold text-slate-600">Employees who joined in the selected month</p>
+          <p class="mt-5 text-3xl font-black text-slate-950">{{ number_format($activeEmployeeCount) }}</p>
+          <p class="mt-1 text-sm font-semibold text-slate-600">Employees with active accounts</p>
         </div>
         <div class="report-card rounded-2xl border border-white bg-white p-5 shadow-sm">
           <div class="flex items-center justify-between"><span class="grid h-11 w-11 place-items-center rounded-xl bg-emerald-100 text-emerald-700"><i class="fa-solid fa-circle-check"></i></span><span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">Attendance</span></div>
@@ -322,9 +401,9 @@
             <div>
               <p class="text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">Workforce profile</p>
               <h2 class="mt-1 text-xl font-black text-slate-950">Age &amp; gender distribution</h2>
-              <p id="demographic-scope" class="mt-2 text-sm text-slate-500">Employees who joined in the selected month, including subsequently resigned employees. Ages as of {{ $ageAsOf->format('M j, Y') }}.</p>
+              <p id="demographic-scope" class="mt-2 text-sm text-slate-500">Employees with active accounts across all joining dates. Ages as of {{ $ageAsOf->format('M j, Y') }}.</p>
             </div>
-            <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">{{ number_format($totalEmployees) }} employees</span>
+            <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">{{ number_format($activeEmployeeCount) }} employees</span>
           </div>
           <div class="mt-6 overflow-x-auto rounded-2xl border border-slate-200">
             <table class="w-full min-w-[480px] text-sm tabular-nums" aria-describedby="demographic-scope">
@@ -369,33 +448,56 @@
             <div>
               <p class="text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">Join Years</p>
               <h2 class="mt-1 text-xl font-black text-slate-950">Employees by year joined</h2>
+              <p class="mt-2 text-sm text-slate-500">Employee joining dates across the 12 years shown.</p>
             </div>
-            <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{{ number_format($joinYearCounts->sum()) }} records</span>
+            <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{{ number_format($joinYearCounts->sum()) }} of {{ number_format($joinYearEmployeeTotal) }} employees shown</span>
           </div>
           <div class="mt-6 overflow-x-auto">
-            @if ($joinYearCounts->isNotEmpty())
-              <svg viewBox="0 0 640 190" class="h-72 min-w-[720px] w-full">
-                <line x1="28" y1="158" x2="600" y2="158" stroke="#e2e8f0" stroke-width="2" />
-                <line x1="28" y1="99" x2="600" y2="99" stroke="#e2e8f0" />
-                <line x1="28" y1="40" x2="600" y2="40" stroke="#e2e8f0" />
-                <polyline points="{{ $joinYearPoints }}" fill="none" stroke="#10b981" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-                @foreach ($joinYearCounts as $year => $count)
-                  @php
-                    $index = $loop->index;
-                    $x = 28 + ($index * 52);
-                    $y = 158 - (((float) $count / $maxJoinYear) * 118);
-                  @endphp
-                  <circle cx="{{ $x }}" cy="{{ $y }}" r="5" fill="#10b981" />
-                  <text x="{{ $x }}" y="{{ max($y - 12, 14) }}" text-anchor="middle" font-size="11" font-weight="800" fill="#0f172a">{{ number_format($count) }}</text>
-                  <text x="{{ $x }}" y="181" text-anchor="middle" font-size="11" font-weight="600" fill="#64748b">{{ $year }}</text>
+            @if ($joinYearCounts->sum() > 0)
+              <svg viewBox="0 0 730 222" class="h-auto min-w-[640px] w-full" role="group" aria-label="Employee counts by joining year">
+                <defs>
+                  <linearGradient id="join-year-area" x2="0" y2="100%">
+                    <stop stop-color="#10b981" stop-opacity=".25" />
+                    <stop offset="100%" stop-color="#10b981" stop-opacity=".025" />
+                  </linearGradient>
+                </defs>
+                @foreach (range(0, 4) as $tick)
+                  @php $tickY = 188 - $tick * 36; @endphp
+                  <line x1="48" y1="{{ $tickY }}" x2="686" y2="{{ $tickY }}" stroke="#e2e8f0" />
+                  <text x="36" y="{{ $tickY + 4 }}" text-anchor="end" font-size="11" fill="#475569">{{ number_format($tick * $joinYearStep) }}</text>
+                @endforeach
+                <polygon points="48,188 {{ $joinYearLine }} 686,188" fill="url(#join-year-area)" />
+                <polyline points="{{ $joinYearLine }}" fill="none" stroke="#047857" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                @foreach ($joinYearPoints as $year => $point)
+                  <g class="group outline-none" tabindex="0" role="img" aria-label="{{ $year }}, {{ number_format($point['count']) }} employees">
+                    <circle cx="{{ $point['x'] }}" cy="{{ $point['y'] }}" r="14" fill="transparent" />
+                    <circle cx="{{ $point['x'] }}" cy="{{ $point['y'] }}" r="9" fill="#a7f3d0" class="pointer-events-none opacity-0 group-hover:opacity-100 group-focus:opacity-100" />
+                    <circle cx="{{ $point['x'] }}" cy="{{ $point['y'] }}" r="4" fill="white" stroke="#047857" stroke-width="2.5" />
+                    <text x="{{ $point['x'] }}" y="{{ $point['y'] - 12 }}" text-anchor="middle" font-size="11" font-weight="700" fill="#065f46">{{ number_format($point['count']) }}</text>
+                    <text x="{{ $point['x'] }}" y="209" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">{{ $year }}</text>
+                    <g class="pointer-events-none opacity-0 group-hover:opacity-100 group-focus:opacity-100" aria-hidden="true">
+                      <rect x="{{ $point['x'] - 44 }}" y="5" width="88" height="24" rx="6" fill="#064e3b" />
+                      <text x="{{ $point['x'] }}" y="21" text-anchor="middle" font-size="10" font-weight="700" fill="white">{{ $year }} · {{ number_format($point['count']) }}</text>
+                    </g>
+                  </g>
                 @endforeach
               </svg>
             @else
               <div class="flex h-full w-full items-center justify-center rounded-2xl bg-slate-50 p-6 text-sm font-semibold text-slate-500">
-                No join year records yet.
+                No employee joining dates in the years shown.
               </div>
             @endif
           </div>
+          @if (array_sum($joinYearCoverage) > 0)
+            <dl class="mt-4 grid grid-cols-1 gap-2 border-t border-slate-100 pt-4 sm:grid-cols-3">
+              @foreach ($joinYearCoverage as $label => $count)
+                <div class="rounded-xl bg-slate-50 px-3 py-2">
+                  <dt class="text-xs font-medium text-slate-600">{{ $label }}</dt>
+                  <dd class="text-sm font-bold text-slate-950">{{ number_format($count) }}</dd>
+                </div>
+              @endforeach
+            </dl>
+          @endif
         </div>
 
         <div class="rounded-3xl border border-white bg-white p-6 shadow-sm">
@@ -417,25 +519,32 @@
       </section>
 
       <section class="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <div class="rounded-3xl border border-white bg-white p-6 shadow-sm">
-          <p class="text-xs font-bold uppercase tracking-[0.2em] text-indigo-700">Horizontal Bars</p>
-          <h2 class="mt-1 text-xl font-black text-slate-950">Employees by department</h2>
-          <div class="mt-6 space-y-4">
-            @php
-              $departmentBarColors = ['#6366f1', '#10b981', '#f97316', '#0ea5e9', '#ec4899', '#8b5cf6', '#14b8a6', '#eab308'];
-            @endphp
+        <div class="self-start rounded-3xl border border-indigo-100 bg-white p-5 shadow-sm sm:p-6">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-black text-slate-950">Employees by department</h2>
+              <p class="mt-1 text-sm text-slate-600">Largest groups by active headcount</p>
+            </div>
+            <span class="rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800">{{ number_format($activeEmployeeCount) }} active employees</span>
+          </div>
+          <ul class="mt-5 space-y-2">
             @forelse ($departmentCounts as $department => $count)
               @php
-                $departmentBarColor = $departmentBarColors[$loop->index % count($departmentBarColors)];
+                $departmentShare = $count / $activeEmployeeCount * 100;
               @endphp
-              <div>
-                <div class="flex justify-between gap-4 text-sm"><span class="font-bold text-slate-700">{{ $department }}</span><span class="font-black">{{ number_format($count) }}</span></div>
-                <div class="mt-2 h-3 rounded-full bg-slate-100"><div data-report-bar="horizontal" class="h-3 rounded-full" style="width: {{ max(5, round(($count / $maxDepartment) * 100)) }}%; background-color: {{ $departmentBarColor }};"></div></div>
-              </div>
+              <li class="rounded-2xl bg-slate-50 px-4 py-3">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+                  <span class="font-bold text-slate-800">{{ $department }}</span>
+                  <span class="tabular-nums text-slate-600"><strong class="text-slate-950">{{ number_format($count) }}</strong> · {{ rtrim(rtrim(number_format($departmentShare, 1), '0'), '.') }}%</span>
+                </div>
+                <div class="mt-2 h-2 overflow-hidden rounded-full bg-indigo-100" aria-hidden="true">
+                  <div data-report-bar="horizontal" class="h-full rounded-full bg-indigo-600" style="width: {{ $departmentShare }}%;"></div>
+                </div>
+              </li>
             @empty
-              <p class="rounded-2xl bg-slate-50 p-4 text-sm font-semibold text-slate-500">No department records yet.</p>
+              <li class="rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">No active employee accounts to display.</li>
             @endforelse
-          </div>
+          </ul>
         </div>
 
         <div class="rounded-3xl border border-white bg-white p-6 shadow-sm">
@@ -524,7 +633,7 @@
         <div class="rounded-3xl border border-white bg-white p-6 shadow-sm">
           <p class="text-xs font-bold uppercase tracking-[0.2em] text-slate-500">Record Inventory</p>
           <h2 class="mt-1 text-xl font-black text-slate-950">Other system totals</h2>
-          <p class="mt-2 text-xs text-slate-500">Account totals reflect recorded employee statuses. On leave is shown separately.</p>
+          <p class="mt-2 text-xs text-slate-500">Account totals show the current recorded status of all employee accounts across all joining dates.</p>
           <div class="mt-6 grid grid-cols-2 gap-3">
             <div class="rounded-2xl bg-emerald-50 p-4 text-emerald-700"><p class="text-2xl font-black">{{ number_format($accountStatusCounts->get('active', 0)) }}</p><p class="text-xs font-semibold opacity-80">Active Accounts</p></div>
             <div class="rounded-2xl bg-red-50 p-4 text-red-700"><p class="text-2xl font-black">{{ number_format($accountStatusCounts->get('inactive', 0)) }}</p><p class="text-xs font-semibold opacity-80">Inactive Accounts</p></div>
@@ -567,11 +676,14 @@
 <script>
   (() => {
     const page = document.getElementById('admin-reports-page');
+    const heroChart = document.querySelector('.report-hero-chart');
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
     const toggle = document.getElementById('report-motion-toggle');
     let motionPaused = false;
     const syncMotion = () => {
-      page?.classList.toggle('report-motion-paused', motionPaused || document.hidden || motionPreference.matches);
+      const shouldPause = motionPaused || document.hidden || motionPreference.matches;
+      page?.classList.toggle('report-motion-paused', shouldPause);
+      heroChart?.classList.toggle('report-motion-paused', shouldPause);
       if (toggle) {
         toggle.hidden = motionPreference.matches;
         toggle.textContent = motionPaused ? 'Resume motion' : 'Pause motion';
